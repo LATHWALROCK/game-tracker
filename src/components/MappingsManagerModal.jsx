@@ -1,4 +1,5 @@
 import React from 'react'
+import { allowsHours } from '../constants'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 
 export default function MappingsManagerModal({ isOpen, mappings, onClose, onRemoveMapping }) {
@@ -49,7 +50,7 @@ export default function MappingsManagerModal({ isOpen, mappings, onClose, onRemo
                         <div className="mapping-tags">
                           {item.games.map((g, i) => (
                             <span key={i} className="mapping-sub-tag">
-                              {g.name} {g.hours != null ? `(${g.hours}h)` : ''}
+                              {g.name} {(!g.sectionKey || allowsHours(g.sectionKey)) && g.hours != null ? `(${g.hours}h)` : ''}
                             </span>
                           ))}
                         </div>

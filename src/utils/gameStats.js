@@ -1,3 +1,5 @@
+import { allowsHours } from '../constants.js'
+
 export function computeStats(data) {
   let totalGames = 0
   let totalHours = 0
@@ -7,7 +9,9 @@ export function computeStats(data) {
     if (key.startsWith('_') || !section?.games) continue
     const games = section.games || []
     totalGames += games.length
-    totalHours += games.reduce((sum, g) => sum + (g.hoursPlayed || 0), 0)
+    if (allowsHours(key)) {
+      totalHours += games.reduce((sum, g) => sum + (g.hoursPlayed || 0), 0)
+    }
     sections.push({ key, label: section.label, icon: section.icon, count: games.length })
   }
 

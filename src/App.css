@@ -174,133 +174,6 @@ html, body, #root {
   border: 0;
 }
 
-/* ── NOW PLAYING ────────────────────────────────────── */
-.now-playing {
-  margin-bottom: 2rem;
-}
-.now-playing-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 1.4rem;   /* matches .section-title */
-  font-weight: 700;
-  margin-bottom: 1.1rem;
-  letter-spacing: -0.025em;
-}
-.now-playing-icon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 auto;
-  font-size: 0.95rem;
-  border-radius: 13px;
-  background: var(--accent-dim);
-  border: 1px solid var(--accent);
-  color: var(--accent);
-}
-
-@media (max-width: 480px) {
-  .now-playing-heading { font-size: 1.15rem; }
-  .now-playing-icon    { width: 36px; height: 36px; font-size: 0.85rem; border-radius: 11px; }
-}
-/* One panel per playing game: full-width alone, tiling in pairs, stacking on phones */
-.now-playing-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 0.85rem;
-}
-
-.np-panel {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  border: 1.5px solid var(--accent);
-  box-shadow: 0 0 14px var(--accent-dim);
-  background: var(--surface2);
-  cursor: pointer;
-  transition: transform var(--transition), box-shadow var(--transition);
-}
-.np-panel:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 0 22px var(--accent-dim), var(--shadow);
-}
-
-/* The cover art doubles as its own backdrop. scale() past the edges so the
-   blur doesn't bleed transparent pixels into the corners. */
-.np-backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: scale(1.15);
-  filter: blur(24px) saturate(1.3);
-  opacity: 0.75;
-}
-.np-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to right, rgba(10,10,14,0.88) 0%, rgba(10,10,14,0.62) 100%);
-}
-
-.np-body {
-  position: relative;   /* above backdrop + scrim */
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  padding: 0.85rem;
-  min-width: 0;
-}
-.np-cover-wrap {
-  flex: 0 0 auto;
-  width: 96px;
-  aspect-ratio: 1 / 1;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--surface2);
-  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
-}
-.np-cover { width: 100%; height: 100%; object-fit: cover; display: block; }
-.np-cover-placeholder {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-  font-size: 2rem;
-  color: var(--text-muted);
-}
-
-.np-info { min-width: 0; display: flex; flex-direction: column; gap: 0.45rem; }
-.np-name {
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  /* Two lines then ellipsis — long titles shouldn't stretch the panel */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.np-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.np-badge {
-  font-size: 0.66rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 0.16rem 0.5rem;
-  border: 1px solid;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-.np-hours { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; }
-
-@media (max-width: 480px) {
-  .np-cover-wrap { width: 76px; }
-  .np-name       { font-size: 1rem; }
-}
-
 /* ── STATS PANEL ────────────────────────────────────── */
 .stats-panel {
   display: grid;
@@ -913,6 +786,37 @@ html, body, #root {
   object-fit: cover;
   display: block;
 }
+.detail-cover--clickable {
+  cursor: zoom-in;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+.detail-cover--clickable:hover {
+  transform: scale(1.03);
+  filter: brightness(1.06);
+}
+
+/* ── ENLARGED PHOTO LIGHTBOX ─────────────────────────── */
+.photo-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(5, 5, 10, 0.88);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: overlay-in 0.18s ease;
+}
+.photo-lightbox-img {
+  width: min(calc(100vw - 24px), calc((100dvh - 24px) * var(--img-ratio, 1)));
+  height: min(calc(100dvh - 24px), calc((100vw - 24px) / var(--img-ratio, 1)));
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+  cursor: zoom-out;
+  user-select: none;
+  animation: modal-in 0.18s ease;
+}
 .detail-cover-placeholder {
   width: 100%;
   height: 100%;
@@ -993,16 +897,6 @@ html, body, #root {
   color: #fff;
   border-color: #ef4444;
 }
-.btn-playing {
-  background: var(--surface2);
-  color: var(--text);
-  border: 1px solid var(--border);
-}
-.btn-playing--active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  border-color: var(--accent);
-}
 
 /* ── DETAIL RESPONSIVE (phone) ──────────────────────── */
 @media (max-width: 480px) {
@@ -1050,8 +944,7 @@ html, body, #root {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .game-card:hover,
-  .np-panel:hover { transform: none; }
+  .game-card:hover { transform: none; }
   .sk { background: var(--surface2); }
 }
 

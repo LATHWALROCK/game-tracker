@@ -14,16 +14,14 @@ export const THEMES = {
 
 export const FALLBACK_THEME = { color: '#7c3aed', border: 'rgba(124,58,237,0.2)' }
 
-// All games across all sections support tracking hours played
-export const allowsHours = () => true
+// Sections where played time (hoursPlayed) is NOT tracked
+export const NO_HOURS_SECTIONS = ['multiplayer']
+
+// All games except multiplayer support tracking hours played
+export const allowsHours = (sectionKey) => !NO_HOURS_SECTIONS.includes(sectionKey)
 
 // Legacy array for backward compatibility
-export const HOURS_SECTIONS = ['played', 'wishlist', 'bought', 'multiplayer', 'abandoned', 'backlog']
+export const HOURS_SECTIONS = ['played', 'wishlist', 'bought', 'abandoned', 'backlog']
 
-// Only games in these sections can be marked as "currently playing"
-export const NOW_PLAYING_SECTIONS = ['wishlist', 'bought', 'backlog']
-
-export const canBeNowPlaying = (sectionKey) => NOW_PLAYING_SECTIONS.includes(sectionKey)
-
-// Any section can be sorted by hours or manual order
-export const isSortable = () => true
+// Sections with hours tracking can be sorted by hours or manual order
+export const isSortable = (sectionKey) => allowsHours(sectionKey)

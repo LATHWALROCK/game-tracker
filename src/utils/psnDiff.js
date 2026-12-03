@@ -1,3 +1,5 @@
+import { allowsHours } from '../constants.js'
+
 /**
  * Normalizes title string for fuzzy comparison across platforms.
  * Strips accents, trademarks, platform suffixes, and converts roman numerals in parts.
@@ -197,13 +199,18 @@ export function generatePsnDiff(library, psnGames) {
     const hasMultipleVersions = item.versions.length > 1
 
     if (item.match) {
-      const currentHours = item.match.game.hoursPlayed || 0
-      const psnHours = maxHours
-      const hoursDiff = Math.round((psnHours - currentHours) * 10) / 10
+      const targetSection = item.isSplit ? (item.targetSection || item.match.sectionKey) : item.match.sectionKey
+      const trackHours = allowsHours(targetSection)
+      const currentHours = trackHours ? (item.match.game.hoursPlayed || 0) : null
+      const psnHours = trackHours ? maxHours : null
+      const hoursDiff = trackHours ? Math.round((psnHours - currentHours) * 10) / 10 : 0
 
       // If item was divided from a collection, the user explicitly allocated its hours.
       // Any difference (even if hours decreased, e.g. 23.1h -> 7.7h) triggers an UPDATE_HOURS change.
-      const hoursChanged = item.isSplit
+      // For sections without played time (e.g. multiplayer), never trigger playtime updates.
+      const hoursChanged = !trackHours
+        ? false
+        : item.isSplit
         ? Math.abs(hoursDiff) >= 0.05
         : (psnHours > currentHours && hoursDiff >= 0.1)
 
@@ -215,14 +222,15 @@ export function generatePsnDiff(library, psnGames) {
           id: `update-${item.match.sectionKey}-${item.match.game.name}`,
           type: 'UPDATE_HOURS',
           sectionKey: item.match.sectionKey,
-          targetSection: item.targetSection || item.match.sectionKey,
+          targetSection,
+          trackHours,
           idx: item.match.idx,
           gameName: item.match.game.name,
           cover: item.match.game.cover || item.cover,
           currentHours,
           newHours: psnHours,
           diffHours: hoursDiff,
-          sumHours: sumHours > psnHours ? sumHours : null,
+          sumHours: trackHours && sumHours > psnHours ? sumHours : null,
           versions: item.versions,
           hasMultipleVersions,
           fromBundle: item.fromBundle || null,
@@ -239,6 +247,7 @@ export function generatePsnDiff(library, psnGames) {
           sectionKey: item.match.sectionKey,
           sectionLabel: library[item.match.sectionKey]?.label || item.match.sectionKey,
           sectionIcon: library[item.match.sectionKey]?.icon || '🎮',
+          trackHours,
           idx: item.match.idx,
           gameName: item.match.game.name,
           cover: item.match.game.cover || item.cover,
@@ -301,7 +310,14 @@ export function applyApprovedChanges(library, approvedChanges, updatedMappings) 
         }
 
         if (game) {
-          game.hoursPlayed = change.newHours
+          const finalSection = change.targetSection || change.sectionKey
+          if (allowsHours(finalSection)) {
+            if (change.newHours != null) {
+              game.hoursPlayed = change.newHours
+            }
+          } else {
+            delete game.hoursPlayed
+          }
           if (change.updateCover && !game.cover) {
             game.cover = change.updateCover
           }
@@ -325,7 +341,7 @@ export function applyApprovedChanges(library, approvedChanges, updatedMappings) 
           cover: change.cover || '',
           addedAt: Date.now()
         }
-        if (change.hoursPlayed > 0) {
+        if (allowsHours(targetSecKey) && change.hoursPlayed > 0) {
           newGame.hoursPlayed = change.hoursPlayed
         }
         targetSec.games.push(newGame)

@@ -1,5 +1,5 @@
 import React from 'react'
-import { THEMES, FALLBACK_THEME } from '../constants'
+import { THEMES, FALLBACK_THEME, allowsHours } from '../constants'
 import Cover from './Cover'
 
 export default function GameCard({
@@ -8,7 +8,7 @@ export default function GameCard({
   onDragStart, onDragOver, onDrop, onDragEnd,
 }) {
   const theme = THEMES[sectionKey] || FALLBACK_THEME
-  const hours = showHours && game.hoursPlayed != null ? game.hoursPlayed : null
+  const hours = showHours && allowsHours(sectionKey) && game.hoursPlayed != null ? game.hoursPlayed : null
 
   const className = [
     'game-card',

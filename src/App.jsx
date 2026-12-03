@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { canBeNowPlaying } from './constants'
+import { allowsHours } from './constants'
 import { useGames } from './hooks/useGames'
 import { useToast } from './hooks/useToast'
 import Navbar from './components/Navbar'
-import NowPlaying from './components/NowPlaying'
 import StatsPanel from './components/StatsPanel'
 import GameSection from './components/GameSection'
 import GameModal from './components/GameModal'
@@ -30,7 +29,7 @@ export default function App() {
   const handleAddSubmit = useCallback(async ({ section, name, cover, hoursPlayed }) => {
     const newData = structuredClone(data)
     const game = { name, cover, addedAt: Date.now() }
-    if (hoursPlayed !== undefined) game.hoursPlayed = hoursPlayed
+    if (allowsHours(section) && hoursPlayed !== undefined) game.hoursPlayed = hoursPlayed
     newData[section].games.push(game)
     try {
       await saveGames(newData)
@@ -49,9 +48,8 @@ export default function App() {
 
     // Spread the original so fields this function doesn't know about survive.
     const updated = { ...newData[from].games[idx], name, cover }
-    if (hoursPlayed === undefined) delete updated.hoursPlayed
+    if (!allowsHours(section) || hoursPlayed === undefined) delete updated.hoursPlayed
     else updated.hoursPlayed = hoursPlayed
-    if (!canBeNowPlaying(section)) delete updated.currentlyPlaying
 
     if (section === from) {
       newData[section].games[idx] = updated
@@ -94,21 +92,6 @@ export default function App() {
     }
   }, [data, saveGames, showToast])
 
-  // TOGGLE "CURRENTLY PLAYING"
-  const handleTogglePlaying = useCallback(async (sectionKey, idx) => {
-    if (!canBeNowPlaying(sectionKey)) return
-    const newData = structuredClone(data)
-    const game = newData[sectionKey].games[idx]
-    game.currentlyPlaying = !game.currentlyPlaying
-    try {
-      await saveGames(newData)
-      setDetailModal(prev => (prev.open ? { ...prev, game } : prev))
-      showToast(game.currentlyPlaying ? 'Marked as currently playing.' : 'Removed from Now Playing.', 'success')
-    } catch (e) {
-      showToast(e.message, 'error')
-    }
-  }, [data, saveGames, showToast])
-
   // APPLY MANUALLY APPROVED PSN CHANGES
   const handlePsnApprove = useCallback(async (approvedChanges, updatedMappings) => {
     if ((!approvedChanges || approvedChanges.length === 0) && !updatedMappings) return
@@ -144,10 +127,6 @@ export default function App() {
 
         {!loading && !error && data && (
           <>
-            <NowPlaying
-              data={data}
-              onDetail={(game, sectionKey, idx) => setDetailModal({ open: true, game, sectionKey, idx })}
-            />
             <StatsPanel data={data} />
             {Object.entries(data)
               .filter(([key, section]) => !key.startsWith('_') && section && Array.isArray(section.games))
@@ -193,7 +172,6 @@ export default function App() {
           }})
         }}
         onDelete={() => handleDelete(detailModal.sectionKey, detailModal.idx)}
-        onTogglePlaying={() => handleTogglePlaying(detailModal.sectionKey, detailModal.idx)}
       />
 
       <PsnSyncModal

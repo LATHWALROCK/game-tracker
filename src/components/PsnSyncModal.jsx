@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { allowsHours } from '../constants'
 import Cover from './Cover'
 import PlayStationLogo from './PlayStationLogo'
 import SplitGameModal from './SplitGameModal'
@@ -251,7 +252,12 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
       }
 
       // 3. Playtime filter chip
-      const hours = item.type === 'ADD_GAME'
+      const itemSection = item.type === 'ADD_GAME'
+        ? item.targetSection
+        : (item.targetSection || item.sectionKey)
+      const hours = !allowsHours(itemSection)
+        ? 0
+        : item.type === 'ADD_GAME'
         ? (item.hoursPlayed || 0)
         : (item.newHours != null ? item.newHours : (item.hoursPlayed || 0))
       if (onlyHours && hours <= 0) return false
@@ -666,6 +672,8 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                 {filteredChanges.map((item) => {
                   const isUpToDate = item.type === 'UP_TO_DATE'
                   const isNew = item.type === 'ADD_GAME'
+                  const effectiveSection = isNew ? item.targetSection : (item.targetSection || item.sectionKey)
+                  const trackHours = allowsHours(effectiveSection)
                   const titleName = item.name || item.gameName
                   const hoursNum = isNew
                     ? (item.hoursPlayed || 0)
@@ -734,7 +742,13 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                                 : 'psn-type-badge--hours'
                             }`}
                           >
-                            {isUpToDate ? '✓ In Sync' : isNew ? '+ New Game' : '⏱ Playtime'}
+                            {isUpToDate
+                              ? '✓ In Sync'
+                              : isNew
+                              ? '+ New Game'
+                              : trackHours
+                              ? '⏱ Playtime'
+                              : '🖼️ Update'}
                           </span>
                         </div>
 
@@ -749,9 +763,11 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                         <div className="psn-card-diff">
                           {isUpToDate ? (
                             <div className="psn-diff-row psn-diff-row--uptodate">
-                              <span className="psn-hours-synced">
-                                ⏱ {item.hoursPlayed || 0} hrs
-                              </span>
+                              {trackHours && (
+                                <span className="psn-hours-synced">
+                                  ⏱ {item.hoursPlayed || 0} hrs
+                                </span>
+                              )}
                               <span className="psn-section-tag">
                                 {item.sectionIcon} {item.sectionLabel || item.sectionKey}
                               </span>
@@ -760,7 +776,11 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                           ) : isNew ? (
                             <div className="psn-diff-row">
                               <span className="psn-diff-hours">
-                                {item.hoursPlayed > 0 ? `${item.hoursPlayed}h on PSN` : '0h (unplayed)'}
+                                {!trackHours
+                                  ? 'Playtime not tracked'
+                                  : item.hoursPlayed > 0
+                                  ? `${item.hoursPlayed}h on PSN`
+                                  : '0h (unplayed)'}
                               </span>
                               <div className="psn-section-picker">
                                 <span className="psn-picker-label">Target:</span>
@@ -780,14 +800,21 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                             </div>
                           ) : (
                             <div className="psn-diff-row">
-                              <span className="psn-hours-old">{item.currentHours}h</span>
-                              <span className="psn-arrow" aria-hidden="true">→</span>
-                              <span className="psn-hours-new">{item.newHours}h</span>
-                              {item.diffHours > 0 && (
-                                <span className="psn-diff-delta">+{item.diffHours}h</span>
+                              {trackHours && item.newHours != null && (
+                                <>
+                                  <span className="psn-hours-old">{item.currentHours}h</span>
+                                  <span className="psn-arrow" aria-hidden="true">→</span>
+                                  <span className="psn-hours-new">{item.newHours}h</span>
+                                  {item.diffHours > 0 && (
+                                    <span className="psn-diff-delta">+{item.diffHours}h</span>
+                                  )}
+                                  {item.diffHours < 0 && (
+                                    <span className="psn-diff-delta psn-diff-delta--negative">{item.diffHours}h</span>
+                                  )}
+                                </>
                               )}
-                              {item.diffHours < 0 && (
-                                <span className="psn-diff-delta psn-diff-delta--negative">{item.diffHours}h</span>
+                              {!trackHours && (
+                                <span className="psn-diff-hours">Playtime not tracked</span>
                               )}
                               {item.updateCover && (
                                 <span className="psn-cover-updated-tag">Art found</span>
@@ -797,7 +824,7 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                         </div>
 
                         {/* Multi-version detected banner if game has PS4/PS5 or multiple entries */}
-                        {item.hasMultipleVersions && item.versions && item.versions.length > 1 && (
+                        {trackHours && item.hasMultipleVersions && item.versions && item.versions.length > 1 && (
                           <div className="psn-versions-detected">
                             <span className="psn-version-label">
                               🎮 Multi-version: {item.versions.map(v => {

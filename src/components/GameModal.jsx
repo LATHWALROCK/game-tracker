@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { allowsHours } from '../constants'
 import Select from './Select'
 import Cover from './Cover'
 import { useOverlayClose } from '../hooks/useOverlayClose'
@@ -28,6 +29,8 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
 
   if (!isOpen) return null
 
+  const showHours = allowsHours(section)
+
   const sectionOptions = sections
     ? Object.entries(sections)
         .filter(([key, sec]) => !key.startsWith('_') && sec?.games)
@@ -49,7 +52,7 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
       section,
       name: name.trim(),
       cover: cover.trim(),
-      hoursPlayed: hoursPlayed !== '' ? Number(hoursPlayed) : undefined
+      hoursPlayed: showHours && hoursPlayed !== '' ? Number(hoursPlayed) : undefined
     })
   }
 
@@ -97,11 +100,13 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
             </div>
           </div>
 
-          <div className="form-group">
-            <label htmlFor="gm-hours">Hours Played <span className="form-optional">optional</span></label>
-            <input id="gm-hours" type="number" min="0" step="any" value={hoursPlayed}
-                   onChange={e => setHours(e.target.value)} placeholder="e.g. 42" />
-          </div>
+          {showHours && (
+            <div className="form-group">
+              <label htmlFor="gm-hours">Hours Played <span className="form-optional">optional</span></label>
+              <input id="gm-hours" type="number" min="0" step="any" value={hoursPlayed}
+                     onChange={e => setHours(e.target.value)} placeholder="e.g. 42" />
+            </div>
+          )}
 
           <div className="modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>

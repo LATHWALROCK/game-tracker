@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { allowsHours } from '../constants'
 import Cover from './Cover'
 import { normalizeTitle } from '../utils/psnDiff'
 import { useOverlayClose } from '../hooks/useOverlayClose'
@@ -76,7 +77,8 @@ function GamePickerDropdown({ selectedName, libraryGames, onSelect, error, onOpe
             <div className="game-picker-item-details">
               <span className="game-picker-title">{selectedGame.name}</span>
               <span className="game-picker-sub">
-                {selectedGame.sectionIcon} {selectedGame.sectionLabel} • ⏱ {selectedGame.hoursPlayed || 0}h
+                {selectedGame.sectionIcon} {selectedGame.sectionLabel}
+                {allowsHours(selectedGame.sectionKey) ? ` • ⏱ ${selectedGame.hoursPlayed || 0}h` : ''}
               </span>
             </div>
           </div>
@@ -148,7 +150,8 @@ function GamePickerDropdown({ selectedName, libraryGames, onSelect, error, onOpe
                     <div className="game-picker-option-info">
                       <span className="game-picker-option-title">{g.name}</span>
                       <span className="game-picker-option-meta">
-                        {g.sectionIcon} {g.sectionLabel} • ⏱ {g.hoursPlayed || 0}h in library
+                        {g.sectionIcon} {g.sectionLabel}
+                        {allowsHours(g.sectionKey) ? ` • ⏱ ${g.hoursPlayed || 0}h in library` : ''}
                       </span>
                     </div>
                     {isCurrent && <span className="game-picker-check">✓</span>}
@@ -272,9 +275,12 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
 
   const handleSplitEvenly = () => {
     const totalHours = bundleGame?.hoursPlayed || 0
-    if (totalHours <= 0 || subGames.length === 0) return
-    const perGame = Math.round((totalHours / subGames.length) * 10) / 10
-    setSubGames(prev => prev.map(g => ({ ...g, hours: String(perGame) })))
+    const hourRows = subGames.filter(g => allowsHours(g.sectionKey)).length
+    if (totalHours <= 0 || hourRows === 0) return
+    const perGame = Math.round((totalHours / hourRows) * 10) / 10
+    setSubGames(prev =>
+      prev.map(g => (allowsHours(g.sectionKey) ? { ...g, hours: String(perGame) } : { ...g, hours: '' }))
+    )
   }
 
   const validate = () => {
@@ -301,7 +307,7 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
       createdAt: Date.now(),
       games: subGames.map(g => ({
         name: g.name.trim(),
-        hours: g.hours !== '' ? Number(g.hours) : undefined,
+        hours: allowsHours(g.sectionKey) && g.hours !== '' ? Number(g.hours) : undefined,
         sectionKey: g.sectionKey,
         idx: g.idx != null ? g.idx : undefined,
         cover: g.cover || bundleGame.cover || ''
@@ -379,17 +385,23 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
 
                   {/* Hours Input */}
                   <div className="split-col-hours">
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      placeholder="Hours"
-                      value={game.hours}
-                      onChange={e => handleFieldChange(idx, 'hours', e.target.value)}
-                      className="split-input split-input--hours"
-                      title="Playtime hours for this title"
-                    />
-                    <span className="split-hours-unit">h</span>
+                    {allowsHours(game.sectionKey) ? (
+                      <>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          placeholder="Hours"
+                          value={game.hours}
+                          onChange={e => handleFieldChange(idx, 'hours', e.target.value)}
+                          className="split-input split-input--hours"
+                          title="Playtime hours for this title"
+                        />
+                        <span className="split-hours-unit">h</span>
+                      </>
+                    ) : (
+                      <span className="split-hours-unit" title="Playtime is not tracked for Multiplayer games">—</span>
+                    )}
                   </div>
 
                   {/* Section Selector */}
