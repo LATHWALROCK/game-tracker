@@ -8,107 +8,176 @@ import GameSection from './components/GameSection'
 import GameModal from './components/GameModal'
 import DetailModal from './components/DetailModal'
 import PsnSyncModal from './components/PsnSyncModal'
+import MappingsManagerModal from './components/MappingsManagerModal'
 import Skeleton from './components/Skeleton'
 import Toast from './components/Toast'
-import { applyApprovedChanges } from './utils/psnDiff'
+
+function buildGameFormData({
+  section,
+  name,
+  imageFile,
+  removeImage,
+  hoursPlayed,
+}) {
+  const fd = new FormData()
+  fd.append('section', section)
+  fd.append('name', name)
+  if (allowsHours(section) && hoursPlayed !== undefined && hoursPlayed !== '') {
+    fd.append('hoursPlayed', String(hoursPlayed))
+  } else {
+    fd.append('hoursPlayed', '')
+  }
+  if (imageFile) {
+    fd.append('image', imageFile)
+  } else if (removeImage) {
+    fd.append('removeImage', 'true')
+  }
+  return fd
+}
 
 export default function App() {
-  const { data, loading, error, saving, loadGames, saveGames } = useGames()
+  const {
+    data,
+    loading,
+    error,
+    saving,
+    loadGames,
+    createGame,
+    updateGame,
+    deleteGame,
+    reorderGames,
+    mapGame,
+    splitGame,
+    ignoreGame,
+    removeRule,
+    applyPsnSync,
+  } = useGames()
   const { toast, showToast } = useToast()
 
-  // Game modal state
   const [gameModal, setGameModal] = useState({ open: false, mode: 'add', editData: null, presetSection: null })
-  // Detail modal state
   const [detailModal, setDetailModal] = useState({ open: false, game: null, sectionKey: null, idx: null })
-  // PlayStation Sync modal state
   const [psnModalOpen, setPsnModalOpen] = useState(false)
+  const [rulesModalOpen, setRulesModalOpen] = useState(false)
+
+  const psnRules = data?._psn_rules || { ignored: [], splits: [], mappings: [] }
+  const rulesCount =
+    (psnRules.ignored?.length || 0) +
+    (psnRules.splits?.length || 0) +
+    (psnRules.mappings?.length || 0)
 
   useEffect(() => { loadGames() }, [loadGames])
 
-  // ADD GAME
-  const handleAddSubmit = useCallback(async ({ section, name, cover, hoursPlayed }) => {
-    const newData = structuredClone(data)
-    const game = { name, cover, addedAt: Date.now() }
-    if (allowsHours(section) && hoursPlayed !== undefined) game.hoursPlayed = hoursPlayed
-    newData[section].games.push(game)
+  // ADD GAME (uploads image to Cloudinary & persists in MongoDB)
+  const handleAddSubmit = useCallback(async (payload) => {
     try {
-      await saveGames(newData)
+      const fd = buildGameFormData(payload)
+      await createGame(fd)
       setGameModal({ open: false, mode: 'add', editData: null, presetSection: null })
       showToast('Game added!', 'success')
     } catch (e) {
       showToast(e.message, 'error')
     }
-  }, [data, saveGames, showToast])
+  }, [createGame, showToast])
 
   // EDIT GAME
-  const handleEditSubmit = useCallback(async ({ section, name, cover, hoursPlayed }) => {
-    const { editData } = gameModal
-    const newData = structuredClone(data)
-    const { sectionKey: from, idx } = editData
-
-    // Spread the original so fields this function doesn't know about survive.
-    const updated = { ...newData[from].games[idx], name, cover }
-    if (!allowsHours(section) || hoursPlayed === undefined) delete updated.hoursPlayed
-    else updated.hoursPlayed = hoursPlayed
-
-    if (section === from) {
-      newData[section].games[idx] = updated
-    } else {
-      newData[from].games.splice(idx, 1)
-      newData[section].games.push(updated)
-    }
-
+  const handleEditSubmit = useCallback(async (payload) => {
+    const gameId = gameModal.editData?.game?._id
+    if (!gameId) return
     try {
-      await saveGames(newData)
+      const fd = buildGameFormData(payload)
+      await updateGame(gameId, fd)
       setGameModal({ open: false, mode: 'add', editData: null, presetSection: null })
       setDetailModal({ open: false, game: null, sectionKey: null, idx: null })
       showToast('Game updated!', 'success')
     } catch (e) {
       showToast(e.message, 'error')
     }
-  }, [data, gameModal, saveGames, showToast])
+  }, [gameModal, updateGame, showToast])
 
   // DELETE GAME
   const handleDelete = useCallback(async (sectionKey, idx) => {
-    const newData = structuredClone(data)
-    newData[sectionKey].games.splice(idx, 1)
+    const target = data?.[sectionKey]?.games?.[idx]
+    if (!target?._id) return
     try {
-      await saveGames(newData)
+      await deleteGame(target._id)
       setDetailModal({ open: false, game: null, sectionKey: null, idx: null })
       showToast('Game deleted.', 'info')
     } catch (e) {
       showToast(e.message, 'error')
     }
-  }, [data, saveGames, showToast])
+  }, [data, deleteGame, showToast])
 
-  // REORDER GAMES WITHIN A SECTION (drag-and-drop)
+  // REORDER GAMES WITHIN A SECTION
   const handleReorder = useCallback(async (sectionKey, newGames) => {
-    const newData = structuredClone(data)
-    newData[sectionKey].games = newGames
     try {
-      await saveGames(newData, { delay: 800 })
+      await reorderGames(sectionKey, newGames)
     } catch (e) {
       showToast(e.message, 'error')
     }
-  }, [data, saveGames, showToast])
+  }, [reorderGames, showToast])
 
   // APPLY MANUALLY APPROVED PSN CHANGES
-  const handlePsnApprove = useCallback(async (approvedChanges, updatedMappings) => {
-    if ((!approvedChanges || approvedChanges.length === 0) && !updatedMappings) return
-    const updatedData = applyApprovedChanges(data, approvedChanges, updatedMappings)
+  const handlePsnApply = useCallback(async (approvedChanges) => {
+    if (!approvedChanges || approvedChanges.length === 0) return
     try {
-      await saveGames(updatedData)
-      const count = approvedChanges ? approvedChanges.length : 0
+      await applyPsnSync(approvedChanges)
+      const count = approvedChanges.length
       showToast(`PlayStation sync applied! (${count} ${count === 1 ? 'change' : 'changes'})`, 'success')
     } catch (e) {
       showToast(e.message, 'error')
     }
-  }, [data, saveGames, showToast])
+  }, [applyPsnSync, showToast])
+
+  const handleSaveSplit = useCallback(async (payload) => {
+    try {
+      const res = await splitGame(payload)
+      showToast('Collection split saved!', 'success')
+      return res
+    } catch (e) {
+      showToast(e.message, 'error')
+      return null
+    }
+  }, [splitGame, showToast])
+
+  const handleSaveMap = useCallback(async (payload) => {
+    try {
+      const res = await mapGame(payload)
+      showToast('Game mapping saved!', 'success')
+      return res
+    } catch (e) {
+      showToast(e.message, 'error')
+      return null
+    }
+  }, [mapGame, showToast])
+
+  const handleIgnoreGame = useCallback(async (payload) => {
+    try {
+      const res = await ignoreGame(payload)
+      showToast('Ignored from PlayStation sync.', 'info')
+      return res
+    } catch (e) {
+      showToast(e.message, 'error')
+      return null
+    }
+  }, [ignoreGame, showToast])
+
+  const handleRemoveRule = useCallback(async (id, ruleType) => {
+    try {
+      const res = await removeRule(id, ruleType)
+      showToast('Rule removed.', 'info')
+      return res
+    } catch (e) {
+      showToast(e.message, 'error')
+      return null
+    }
+  }, [removeRule, showToast])
 
   return (
     <>
       <Navbar
         saving={saving}
+        rulesCount={rulesCount}
+        onOpenRules={() => setRulesModalOpen(true)}
         onAddGame={() => setGameModal({ open: true, mode: 'add', editData: null, presetSection: null })}
         onSyncPsn={() => setPsnModalOpen(true)}
       />
@@ -131,18 +200,18 @@ export default function App() {
             {Object.entries(data)
               .filter(([key, section]) => !key.startsWith('_') && section && Array.isArray(section.games))
               .map(([key, section]) => (
-              <GameSection
-                key={key}
-                sectionKey={key}
-                section={section}
-                onDelete={(sectionKey, idx) => handleDelete(sectionKey, idx)}
-                onDetail={(game, sectionKey, idx) =>
-                  setDetailModal({ open: true, game, sectionKey, idx })}
-                onReorder={handleReorder}
-                onAddToSection={() =>
-                  setGameModal({ open: true, mode: 'add', editData: null, presetSection: key })}
-              />
-            ))}
+                <GameSection
+                  key={key}
+                  sectionKey={key}
+                  section={section}
+                  onDelete={(sectionKey, idx) => handleDelete(sectionKey, idx)}
+                  onDetail={(game, sectionKey, idx) =>
+                    setDetailModal({ open: true, game, sectionKey, idx })}
+                  onReorder={handleReorder}
+                  onAddToSection={() =>
+                    setGameModal({ open: true, mode: 'add', editData: null, presetSection: key })}
+                />
+              ))}
           </>
         )}
       </main>
@@ -164,12 +233,17 @@ export default function App() {
         sectionLabel={detailModal.sectionKey ? data?.[detailModal.sectionKey]?.label : null}
         onClose={() => setDetailModal({ open: false, game: null, sectionKey: null, idx: null })}
         onEdit={() => {
-          setDetailModal(prev => ({ ...prev, open: false }))
-          setGameModal({ open: true, mode: 'edit', presetSection: null, editData: {
-            sectionKey: detailModal.sectionKey,
-            idx: detailModal.idx,
-            game: detailModal.game,
-          }})
+          setDetailModal((prev) => ({ ...prev, open: false }))
+          setGameModal({
+            open: true,
+            mode: 'edit',
+            presetSection: null,
+            editData: {
+              sectionKey: detailModal.sectionKey,
+              idx: detailModal.idx,
+              game: detailModal.game,
+            },
+          })
         }}
         onDelete={() => handleDelete(detailModal.sectionKey, detailModal.idx)}
       />
@@ -178,7 +252,19 @@ export default function App() {
         isOpen={psnModalOpen}
         library={data}
         onClose={() => setPsnModalOpen(false)}
-        onApprove={handlePsnApprove}
+        onApplyPsn={handlePsnApply}
+        onSaveSplit={handleSaveSplit}
+        onSaveMap={handleSaveMap}
+        onIgnoreGame={handleIgnoreGame}
+        onRemoveRule={handleRemoveRule}
+      />
+
+      <MappingsManagerModal
+        isOpen={rulesModalOpen}
+        library={data}
+        rules={psnRules}
+        onClose={() => setRulesModalOpen(false)}
+        onRemoveRule={handleRemoveRule}
       />
 
       <Toast message={toast.msg} type={toast.type} visible={toast.visible} />

@@ -1,175 +1,13 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { allowsHours } from '../constants'
-import Cover from './Cover'
+import GamePickerDropdown from './GamePickerDropdown'
 import { normalizeTitle } from '../utils/psnDiff'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 
-/**
- * Dropdown selector that ONLY shows existing games from the user's library,
- * featuring cover art thumbnails, section badges, and quick search.
- */
-function GamePickerDropdown({ selectedName, libraryGames, onSelect, error, onOpenChange }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const [openUpwards, setOpenUpwards] = useState(false)
-  const dropdownRef = useRef(null)
-
-  const handleToggle = (open) => {
-    setIsOpen(open)
-    if (onOpenChange) onOpenChange(open)
-  }
-
-  const selectedGame = useMemo(() => {
-    if (!selectedName) return null
-    return libraryGames.find(g => g.name.toLowerCase() === selectedName.toLowerCase()) || null
-  }, [selectedName, libraryGames])
-
-  const filteredGames = useMemo(() => {
-    if (!search.trim()) return libraryGames
-    const q = search.toLowerCase().trim()
-    return libraryGames.filter(g => g.name.toLowerCase().includes(q))
-  }, [libraryGames, search])
-
-  useEffect(() => {
-    if (isOpen && dropdownRef.current) {
-      const rect = dropdownRef.current.getBoundingClientRect()
-      const spaceBelow = window.innerHeight - rect.bottom
-      // If limited space below and more space above, open upwards
-      if (spaceBelow < 280 && rect.top > spaceBelow) {
-        setOpenUpwards(true)
-      } else {
-        setOpenUpwards(false)
-      }
-    }
-  }, [isOpen])
-
-  useEffect(() => {
-    if (!isOpen) return
-    const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        handleToggle(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [isOpen])
-
-  return (
-    <div
-      className={`game-picker-dropdown ${isOpen ? 'game-picker-dropdown--open' : ''} ${error ? 'game-picker-dropdown--error' : ''}`}
-      ref={dropdownRef}
-    >
-      <button
-        type="button"
-        className={`game-picker-trigger ${selectedGame ? 'game-picker-trigger--selected' : ''}`}
-        onClick={() => handleToggle(!isOpen)}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-      >
-        {selectedGame ? (
-          <div className="game-picker-selected-item">
-            <Cover
-              src={selectedGame.cover}
-              alt={selectedGame.name}
-              className="game-picker-thumb"
-              placeholderClassName="game-picker-thumb-placeholder"
-            />
-            <div className="game-picker-item-details">
-              <span className="game-picker-title">{selectedGame.name}</span>
-              <span className="game-picker-sub">
-                {selectedGame.sectionIcon} {selectedGame.sectionLabel}
-                {allowsHours(selectedGame.sectionKey) ? ` • ⏱ ${selectedGame.hoursPlayed || 0}h` : ''}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <span className="game-picker-placeholder">
-            🎮 Choose an existing game from your library…
-          </span>
-        )}
-        <span className="game-picker-arrow">{isOpen ? '▴' : '▾'}</span>
-      </button>
-
-      {isOpen && (
-        <div
-          className={`game-picker-popover ${openUpwards ? 'game-picker-popover--upwards' : ''}`}
-          role="listbox"
-        >
-          <div className="game-picker-search-wrap">
-            <input
-              type="text"
-              className="game-picker-search-input"
-              placeholder="Search library games…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              autoFocus
-              onClick={e => e.stopPropagation()}
-            />
-            {search && (
-              <button
-                type="button"
-                className="game-picker-search-clear"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setSearch('')
-                }}
-                aria-label="Clear search"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          <div className="game-picker-list">
-            {filteredGames.length === 0 ? (
-              <div className="game-picker-empty">
-                {search ? 'No matching games found' : 'No games found in library'}
-              </div>
-            ) : (
-              filteredGames.map((g) => {
-                const isCurrent = selectedName && g.name.toLowerCase() === selectedName.toLowerCase()
-                return (
-                  <button
-                    key={`${g.sectionKey}-${g.name}-${g.idx}`}
-                    type="button"
-                    className={`game-picker-option ${isCurrent ? 'game-picker-option--active' : ''}`}
-                    onClick={() => {
-                      onSelect(g)
-                      handleToggle(false)
-                      setSearch('')
-                    }}
-                    role="option"
-                    aria-selected={isCurrent}
-                  >
-                    <Cover
-                      src={g.cover}
-                      alt={g.name}
-                      className="game-picker-option-thumb"
-                      placeholderClassName="game-picker-option-thumb-placeholder"
-                    />
-                    <div className="game-picker-option-info">
-                      <span className="game-picker-option-title">{g.name}</span>
-                      <span className="game-picker-option-meta">
-                        {g.sectionIcon} {g.sectionLabel}
-                        {allowsHours(g.sectionKey) ? ` • ⏱ ${g.hoursPlayed || 0}h in library` : ''}
-                      </span>
-                    </div>
-                    {isCurrent && <span className="game-picker-check">✓</span>}
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default function SplitGameModal({ isOpen, bundleGame, library, onClose, onSaveSplit }) {
   const [subGames, setSubGames] = useState([
-    { name: '', cover: '', hours: '', sectionKey: 'played' },
-    { name: '', cover: '', hours: '', sectionKey: 'played' }
+    { gameId: '', name: '', cover: '', hours: '', sectionKey: 'played' },
+    { gameId: '', name: '', cover: '', hours: '', sectionKey: 'played' },
   ])
   const [errors, setErrors] = useState({})
   const [openDropdownIdx, setOpenDropdownIdx] = useState(null)
@@ -182,7 +20,6 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
       .map(([key, sec]) => ({ key, label: sec.label, icon: sec.icon }))
   }, [library])
 
-  // Extract all existing games from the library with their covers, section, and current playtime
   const existingLibraryGames = useMemo(() => {
     if (!library) return []
     const list = []
@@ -192,13 +29,14 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
         const g = sec.games[idx]
         if (g && g.name) {
           list.push({
+            _id: g._id,
             name: g.name,
-            cover: g.cover || '',
+            cover: g.cover || g.imageUrl || '',
             hoursPlayed: g.hoursPlayed || 0,
             sectionKey,
             sectionLabel: sec.label || sectionKey,
             sectionIcon: sec.icon || '🎮',
-            idx
+            idx,
           })
         }
       }
@@ -211,15 +49,18 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
   useEffect(() => {
     if (isOpen && bundleGame) {
       const norm = normalizeTitle(bundleGame.name)
-      const existingMapping = library?._psn_mappings?.[norm] || library?._psn_mappings?.[bundleGame.name]
+      const existingSplit = (library?._psn_rules?.splits || []).find(
+        (s) => s.psnTitleNorm === norm || normalizeTitle(s.originalTitle) === norm
+      )
 
-      if (existingMapping?.type === 'split' && Array.isArray(existingMapping.games)) {
+      if (existingSplit && Array.isArray(existingSplit.games) && existingSplit.games.length >= 2) {
         setSubGames(
-          existingMapping.games.map(g => ({
+          existingSplit.games.map((g) => ({
+            gameId: g.gameId || '',
             name: g.name,
             cover: g.cover || '',
             hours: g.hours != null ? String(g.hours) : '',
-            sectionKey: g.sectionKey || defaultSectionKey
+            sectionKey: g.sectionKey || defaultSectionKey,
           }))
         )
       } else {
@@ -227,8 +68,8 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
         const halfHours = initialHours > 0 ? Math.round((initialHours / 2) * 10) / 10 : ''
 
         setSubGames([
-          { name: '', cover: '', hours: halfHours !== '' ? String(halfHours) : '', sectionKey: defaultSectionKey },
-          { name: '', cover: '', hours: halfHours !== '' ? String(halfHours) : '', sectionKey: defaultSectionKey }
+          { gameId: '', name: '', cover: '', hours: halfHours !== '' ? String(halfHours) : '', sectionKey: defaultSectionKey },
+          { gameId: '', name: '', cover: '', hours: halfHours !== '' ? String(halfHours) : '', sectionKey: defaultSectionKey },
         ])
       }
       setErrors({})
@@ -236,37 +77,37 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
   }, [isOpen, bundleGame, library, defaultSectionKey])
 
   const handleAddRow = () => {
-    setSubGames(prev => [...prev, { name: '', cover: '', hours: '', sectionKey: defaultSectionKey }])
+    setSubGames((prev) => [...prev, { gameId: '', name: '', cover: '', hours: '', sectionKey: defaultSectionKey }])
   }
 
   const handleRemoveRow = (idx) => {
     if (subGames.length <= 2) return
-    setSubGames(prev => prev.filter((_, i) => i !== idx))
+    setSubGames((prev) => prev.filter((_, i) => i !== idx))
   }
 
   const handleFieldChange = (idx, field, value) => {
-    setSubGames(prev =>
+    setSubGames((prev) =>
       prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
     )
   }
 
   const handleSelectGame = (idx, libGame) => {
-    setSubGames(prev =>
+    setSubGames((prev) =>
       prev.map((item, i) => {
         if (i !== idx) return item
         if (!libGame) {
-          return { ...item, name: '', cover: '', sectionKey: defaultSectionKey, idx: null }
+          return { ...item, gameId: '', name: '', cover: '', sectionKey: defaultSectionKey }
         }
         return {
           ...item,
+          gameId: libGame._id,
           name: libGame.name,
           cover: libGame.cover || '',
           sectionKey: libGame.sectionKey || item.sectionKey,
-          idx: libGame.idx
         }
       })
     )
-    setErrors(prev => {
+    setErrors((prev) => {
       const next = { ...prev }
       delete next[`name_${idx}`]
       return next
@@ -275,18 +116,18 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
 
   const handleSplitEvenly = () => {
     const totalHours = bundleGame?.hoursPlayed || 0
-    const hourRows = subGames.filter(g => allowsHours(g.sectionKey)).length
+    const hourRows = subGames.filter((g) => allowsHours(g.sectionKey)).length
     if (totalHours <= 0 || hourRows === 0) return
     const perGame = Math.round((totalHours / hourRows) * 10) / 10
-    setSubGames(prev =>
-      prev.map(g => (allowsHours(g.sectionKey) ? { ...g, hours: String(perGame) } : { ...g, hours: '' }))
+    setSubGames((prev) =>
+      prev.map((g) => (allowsHours(g.sectionKey) ? { ...g, hours: String(perGame) } : { ...g, hours: '' }))
     )
   }
 
   const validate = () => {
     const errs = {}
     subGames.forEach((g, i) => {
-      if (!g.name.trim()) {
+      if (!g.gameId && !g.name.trim()) {
         errs[`name_${i}`] = 'Please select a game from your library'
       }
     })
@@ -301,20 +142,16 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
       return
     }
 
-    const mapping = {
-      originalTitle: bundleGame.name,
-      type: 'split',
-      createdAt: Date.now(),
-      games: subGames.map(g => ({
-        name: g.name.trim(),
+    onSaveSplit({
+      bundleTitle: bundleGame.name,
+      bundleHours: bundleGame.hoursPlayed || 0,
+      bundleCover: bundleGame.cover || '',
+      children: subGames.map((g) => ({
+        gameId: g.gameId,
         hours: allowsHours(g.sectionKey) && g.hours !== '' ? Number(g.hours) : undefined,
         sectionKey: g.sectionKey,
-        idx: g.idx != null ? g.idx : undefined,
-        cover: g.cover || bundleGame.cover || ''
-      }))
-    }
-
-    onSaveSplit(bundleGame.name, mapping)
+      })),
+    })
     onClose()
   }
 
@@ -329,13 +166,12 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
               <span className="split-icon" aria-hidden="true">✂️</span> Divide Collection
             </h2>
             <p className="modal-subtitle">
-              Divide <strong>"{bundleGame.name}"</strong> into games already in your library.
+              Divide <strong>"{bundleGame.name}"</strong> into games already in your library (stored via parent reference).
             </p>
           </div>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
-        {/* Total Playtime Callout */}
         <div className="split-hours-banner">
           <div className="split-hours-stat">
             <span className="split-hours-label">Total Recorded on PSN:</span>
@@ -369,9 +205,9 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
                 <div key={idx} className={`split-game-row ${openDropdownIdx === idx ? 'split-game-row--open' : ''}`}>
                   <span className="split-row-num">{idx + 1}</span>
 
-                  {/* Existing Game Dropdown with Image */}
                   <div className="split-col-title">
                     <GamePickerDropdown
+                      selectedId={game.gameId}
                       selectedName={game.name}
                       libraryGames={existingLibraryGames}
                       onSelect={(libGame) => handleSelectGame(idx, libGame)}
@@ -383,7 +219,6 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
                     )}
                   </div>
 
-                  {/* Hours Input */}
                   <div className="split-col-hours">
                     {allowsHours(game.sectionKey) ? (
                       <>
@@ -393,7 +228,7 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
                           step="any"
                           placeholder="Hours"
                           value={game.hours}
-                          onChange={e => handleFieldChange(idx, 'hours', e.target.value)}
+                          onChange={(e) => handleFieldChange(idx, 'hours', e.target.value)}
                           className="split-input split-input--hours"
                           title="Playtime hours for this title"
                         />
@@ -404,15 +239,14 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
                     )}
                   </div>
 
-                  {/* Section Selector */}
                   <div className="split-col-section">
                     <select
                       value={game.sectionKey}
-                      onChange={e => handleFieldChange(idx, 'sectionKey', e.target.value)}
+                      onChange={(e) => handleFieldChange(idx, 'sectionKey', e.target.value)}
                       className="split-select"
                       title="Library Section"
                     >
-                      {availableSections.map(sec => (
+                      {availableSections.map((sec) => (
                         <option key={sec.key} value={sec.key}>
                           {sec.icon} {sec.label}
                         </option>
@@ -420,7 +254,6 @@ export default function SplitGameModal({ isOpen, bundleGame, library, onClose, o
                     </select>
                   </div>
 
-                  {/* Remove button */}
                   <button
                     type="button"
                     className="split-del-btn"

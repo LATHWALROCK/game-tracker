@@ -1,31 +1,54 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { allowsHours } from '../constants'
 import Select from './Select'
 import Cover from './Cover'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 
 export default function GameModal({ isOpen, mode, sections, editData, presetSection, onClose, onSubmit }) {
-  const [section, setSection]   = useState('')
-  const [name, setName]         = useState('')
-  const [cover, setCover]       = useState('')
-  const [hoursPlayed, setHours] = useState('')
-  const [errors, setErrors]     = useState({})
+  const [section, setSection]         = useState('')
+  const [name, setName]               = useState('')
+  const [imageFile, setImageFile]     = useState(null)
+  const [previewUrl, setPreviewUrl]   = useState('')
+  const [removeImage, setRemoveImage] = useState(false)
+  const [hoursPlayed, setHours]       = useState('')
+  const [errors, setErrors]           = useState({})
+  const [submitting, setSubmitting]   = useState(false)
+
+  const fileInputRef = useRef(null)
   const overlayProps = useOverlayClose(onClose)
 
   useEffect(() => {
     if (!isOpen) return
+    setSubmitting(false)
     if (mode === 'edit' && editData) {
       setSection(editData.sectionKey || '')
       setName(editData.game.name || '')
-      setCover(editData.game.cover || '')
+      setImageFile(null)
+      setPreviewUrl(editData.game.cover || editData.game.imageUrl || '')
+      setRemoveImage(false)
       setHours(editData.game.hoursPlayed != null ? String(editData.game.hoursPlayed) : '')
     } else {
-      // Launching from an empty section's panel pre-selects that section.
-      setSection(presetSection || (sections ? Object.keys(sections)[0] : ''))
-      setName(''); setCover(''); setHours('')
+      const firstSec = sections
+        ? Object.keys(sections).find((k) => !k.startsWith('_') && sections[k]?.games)
+        : ''
+      setSection(presetSection || firstSec || 'played')
+      setName('')
+      setImageFile(null)
+      setPreviewUrl('')
+      setRemoveImage(false)
+      setHours('')
     }
     setErrors({})
   }, [isOpen, mode, editData, sections, presetSection])
+
+  // Clean up object URLs to avoid memory leaks
+  useEffect(() => {
+    return () => {
+      if (previewUrl && previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrl)
+      }
+    }
+  }, [previewUrl])
 
   if (!isOpen) return null
 
@@ -37,23 +60,61 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
         .map(([key, sec]) => ({ value: key, label: `${sec.icon} ${sec.label}` }))
     : []
 
-  // Cover is optional — the placeholder renders properly now.
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setErrors((prev) => ({ ...prev, image: 'Please select a valid image file' }))
+      return
+    }
+    if (previewUrl && previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(previewUrl)
+    }
+    setImageFile(file)
+    setPreviewUrl(URL.createObjectURL(file))
+    setRemoveImage(false)
+    setErrors((prev) => {
+      const next = { ...prev }
+      delete next.image
+      return next
+    })
+  }
+
+  const handleClearImage = () => {
+    if (previewUrl && previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(previewUrl)
+    }
+    setImageFile(null)
+    setPreviewUrl('')
+    setRemoveImage(true)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
   const validate = () => {
     const e = {}
     if (!name.trim()) e.name = 'Game name is required'
     return e
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const errs = validate()
-    if (Object.keys(errs).length > 0) { setErrors(errs); return }
-    onSubmit({
-      section,
-      name: name.trim(),
-      cover: cover.trim(),
-      hoursPlayed: showHours && hoursPlayed !== '' ? Number(hoursPlayed) : undefined
-    })
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs)
+      return
+    }
+    setSubmitting(true)
+    try {
+      await onSubmit({
+        section,
+        name: name.trim(),
+        imageFile,
+        removeImage,
+        hoursPlayed: showHours && hoursPlayed !== '' ? Number(hoursPlayed) : undefined,
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -78,40 +139,85 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
 
           <div className="form-group">
             <label htmlFor="gm-name">Game Name</label>
-            <input id="gm-name" type="text" value={name} onChange={e => setName(e.target.value)}
-                   placeholder="e.g. The Witcher 3" />
+            <input
+              id="gm-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. The Witcher 3"
+            />
             {errors.name && <span className="form-error">{errors.name}</span>}
           </div>
 
-          {/* Preview sits beside the field so a bad paste is obvious before saving */}
+          {/* Direct image upload to Cloudinary — no external link input */}
           <div className="form-group">
-            <label htmlFor="gm-cover">Cover URL <span className="form-optional">optional</span></label>
-            <div className="cover-field">
-              <div className="cover-preview">
+            <label htmlFor="gm-image">Cover Image <span className="form-optional">optional</span></label>
+            <div className="cover-upload-field">
+              <div className="cover-preview cover-preview--lg">
                 <Cover
-                  src={cover.trim()}
-                  alt=""
+                  src={previewUrl}
+                  alt={name || 'Cover preview'}
                   className="cover-preview-img"
                   placeholderClassName="cover-preview-placeholder"
                 />
               </div>
-              <input id="gm-cover" type="url" value={cover} onChange={e => setCover(e.target.value)}
-                     placeholder="https://..." />
+
+              <div className="cover-upload-controls">
+                <input
+                  ref={fileInputRef}
+                  id="gm-image"
+                  type="file"
+                  accept="image/*"
+                  className="cover-file-input-hidden"
+                  onChange={handleFileChange}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-tiny"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  📁 {previewUrl ? 'Change Image' : 'Upload Image'}
+                </button>
+
+                {previewUrl && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-tiny cover-remove-btn"
+                    onClick={handleClearImage}
+                  >
+                    🗑 Remove
+                  </button>
+                )}
+
+                <span className="form-help">
+                  {imageFile ? `Selected: ${imageFile.name}` : 'Uploaded directly to Cloudinary.'}
+                </span>
+              </div>
             </div>
+            {errors.image && <span className="form-error">{errors.image}</span>}
           </div>
 
           {showHours && (
             <div className="form-group">
               <label htmlFor="gm-hours">Hours Played <span className="form-optional">optional</span></label>
-              <input id="gm-hours" type="number" min="0" step="any" value={hoursPlayed}
-                     onChange={e => setHours(e.target.value)} placeholder="e.g. 42" />
+              <input
+                id="gm-hours"
+                type="number"
+                min="0"
+                step="any"
+                value={hoursPlayed}
+                onChange={(e) => setHours(e.target.value)}
+                placeholder="e.g. 42"
+              />
             </div>
           )}
 
           <div className="modal-footer">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary">
-              {mode === 'edit' ? 'Save Changes' : 'Add Game'}
+            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={submitting}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? 'Saving…' : mode === 'edit' ? 'Save Changes' : 'Add Game'}
             </button>
           </div>
         </form>

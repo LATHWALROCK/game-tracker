@@ -65,7 +65,6 @@ export default function DetailModal({ isOpen, game, sectionKey, sectionLabel, on
                     borderColor: theme.color
                   }}
                 >
-                  {/* From the gist, so it can't drift from the section heading */}
                   {sectionLabel || 'Game'}
                 </span>
 
@@ -74,6 +73,24 @@ export default function DetailModal({ isOpen, game, sectionKey, sectionLabel, on
                     <span className="detail-hours-icon">⏱</span>
                     <span>{game.hoursPlayed}h played</span>
                   </div>
+                )}
+
+                {game.ignoreFromPsnSync && (
+                  <span className="detail-rule-pill detail-rule-pill--ignore">
+                    🚫 Ignored in PS Sync
+                  </span>
+                )}
+
+                {game.parent && (
+                  <span className="detail-rule-pill detail-rule-pill--parent">
+                    ✂️ Part of: {game.parent.psnTitle || game.parent.name}
+                  </span>
+                )}
+
+                {game.mappedTo && (
+                  <span className="detail-rule-pill detail-rule-pill--map">
+                    🔗 Mapped to: {game.mappedTo.name}
+                  </span>
                 )}
               </div>
             </div>

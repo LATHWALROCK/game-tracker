@@ -3,21 +3,31 @@ import { allowsHours } from '../constants'
 import Cover from './Cover'
 import PlayStationLogo from './PlayStationLogo'
 import SplitGameModal from './SplitGameModal'
+import MapGameModal from './MapGameModal'
 import MappingsManagerModal from './MappingsManagerModal'
-import { generatePsnDiff, normalizeTitle } from '../utils/psnDiff'
+import { generatePsnDiff } from '../utils/psnDiff'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 
-export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
+export default function PsnSyncModal({
+  isOpen,
+  library,
+  onClose,
+  onApplyPsn,
+  onSaveSplit,
+  onSaveMap,
+  onIgnoreGame,
+  onRemoveRule,
+}) {
   const [step, setStep] = useState('input') // 'input' | 'loading' | 'review'
   const [session, setSession] = useState({ checking: true, loggedIn: false, onlineId: null })
   const [npsso, setNpsso] = useState('')
   const [error, setError] = useState(null)
   const [changes, setChanges] = useState([])
   const [rawPsnGames, setRawPsnGames] = useState([])
-  const [localMappings, setLocalMappings] = useState({})
 
-  // Sub-modals for splitting and managing rules
+  // Sub-modals for splitting, mapping, and managing rules
   const [splitModal, setSplitModal] = useState({ open: false, bundleGame: null })
+  const [mapModal, setMapModal] = useState({ open: false, sourceGame: null })
   const [mappingsModalOpen, setMappingsModalOpen] = useState(false)
 
   // Review Filters & Tabs
@@ -52,10 +62,9 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
       setSearchQuery('')
       setOnlyHours(false)
       setOnlySelected(false)
-      setLocalMappings(library?._psn_mappings || {})
       checkSession()
     }
-  }, [isOpen, library, checkSession])
+  }, [isOpen, checkSession])
 
   const handleFetch = async () => {
     setError(null)
@@ -80,7 +89,7 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
       const games = data.games || []
       setRawPsnGames(games)
 
-      const diff = generatePsnDiff({ ...library, _psn_mappings: localMappings }, games)
+      const diff = generatePsnDiff(library, games)
       setChanges(diff.changes)
       if (data.onlineId) {
         setSession(prev => ({ ...prev, loggedIn: true, onlineId: data.onlineId }))
@@ -143,45 +152,39 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
     }
   }
 
-  // Handle saving a split collection
-  const handleSaveSplit = (bundleTitle, splitMapping) => {
-    const norm = normalizeTitle(bundleTitle)
-    const nextMappings = { ...localMappings, [norm]: splitMapping }
-    setLocalMappings(nextMappings)
-
-    // Recompute diff immediately with raw games
-    if (rawPsnGames.length > 0) {
-      const diff = generatePsnDiff({ ...library, _psn_mappings: nextMappings }, rawPsnGames)
+  const recomputeWithLibrary = (nextLib) => {
+    if (nextLib && rawPsnGames.length > 0) {
+      const diff = generatePsnDiff(nextLib, rawPsnGames)
       setChanges(diff.changes)
     }
   }
 
-  // Handle ignoring a game so it never shows again
-  const handleIgnoreGame = (title) => {
-    const norm = normalizeTitle(title)
-    const nextMappings = {
-      ...localMappings,
-      [norm]: { type: 'ignore', originalTitle: title, createdAt: Date.now() }
-    }
-    setLocalMappings(nextMappings)
-
-    // Recompute diff immediately so it disappears from review list
-    if (rawPsnGames.length > 0) {
-      const diff = generatePsnDiff({ ...library, _psn_mappings: nextMappings }, rawPsnGames)
-      setChanges(diff.changes)
-    }
+  // Handle saving a split collection (persists parent relationship in MongoDB)
+  const handleSaveSplit = async (payload) => {
+    const res = await onSaveSplit(payload)
+    recomputeWithLibrary(res?.library)
   }
 
-  // Handle deleting a mapping / restoring a game
-  const handleRemoveMapping = (key) => {
-    const nextMappings = { ...localMappings }
-    delete nextMappings[key]
-    setLocalMappings(nextMappings)
+  // Handle mapping a PSN title to an existing game in the library (persists mappedTo + cover in MongoDB)
+  const handleSaveMap = async (psnTitle, targetGameId, cover) => {
+    const res = await onSaveMap({ psnTitle, targetGameId, cover })
+    recomputeWithLibrary(res?.library)
+  }
 
-    if (rawPsnGames.length > 0) {
-      const diff = generatePsnDiff({ ...library, _psn_mappings: nextMappings }, rawPsnGames)
-      setChanges(diff.changes)
-    }
+  // Handle ignoring a game so it never shows again (sets ignoreFromPsnSync + uploads cover in MongoDB)
+  const handleIgnoreGame = async (item) => {
+    const cover = item.cover || item.originalPsnGame?.cover || ''
+    const payload = item.gameId
+      ? { gameId: item.gameId, cover }
+      : { psnTitle: item.originalPsnGame?.name || item.name || item.gameName, cover }
+    const res = await onIgnoreGame(payload)
+    recomputeWithLibrary(res?.library)
+  }
+
+  // Handle deleting a mapping / split / ignore rule in MongoDB
+  const handleRemoveRule = async (id, ruleType) => {
+    const res = await onRemoveRule(id, ruleType)
+    recomputeWithLibrary(res?.library)
   }
 
   const toggleChange = (id) => {
@@ -217,16 +220,6 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
     )
   }
 
-  const selectOnlyWithHours = () => {
-    setChanges(prev =>
-      prev.map(c => {
-        if (c.type === 'UP_TO_DATE') return c
-        const hours = c.type === 'ADD_GAME' ? (c.hoursPlayed || 0) : (c.newHours || 0)
-        return { ...c, selected: hours > 0 }
-      })
-    )
-  }
-
   // Reactive counts
   const newCount = useMemo(() => changes.filter(c => c.type === 'ADD_GAME').length, [changes])
   const updateCount = useMemo(() => changes.filter(c => c.type === 'UPDATE_HOURS').length, [changes])
@@ -234,7 +227,11 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
   const changesCount = newCount + updateCount
   const allCount = changes.length
   const selectedCount = useMemo(() => changes.filter(c => c.selected && c.type !== 'UP_TO_DATE').length, [changes])
-  const mappingsCount = Object.keys(localMappings).length
+  const rules = library?._psn_rules || { ignored: [], splits: [], mappings: [] }
+  const mappingsCount =
+    (rules.ignored?.length || 0) +
+    (rules.splits?.length || 0) +
+    (rules.mappings?.length || 0)
 
   // Filtered list
   const filteredChanges = useMemo(() => {
@@ -275,10 +272,10 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
         .map(([key, sec]) => ({ key, label: sec.label, icon: sec.icon }))
     : []
 
-  const handleCommit = (e) => {
+  const handleCommit = async (e) => {
     if (e) e.preventDefault()
     const approved = changes.filter(c => c.selected && c.type !== 'UP_TO_DATE')
-    onApprove(approved, localMappings)
+    await onApplyPsn(approved)
     onClose()
   }
 
@@ -339,14 +336,24 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                 </p>
 
                 <div className="modal-footer" style={{ marginTop: '1.25rem' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={handleLogout}
-                    title="Disconnect this PlayStation account"
-                  >
-                    Disconnect Account
-                  </button>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={handleLogout}
+                      title="Disconnect this PlayStation account"
+                    >
+                      Disconnect Account
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setMappingsModalOpen(true)}
+                      title="View ignored games, mapped titles, and split collections"
+                    >
+                      ⚙️ Rules & Ignored ({mappingsCount})
+                    </button>
+                  </div>
                   <button
                     type="button"
                     className="btn btn-psn"
@@ -752,10 +759,15 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                           </span>
                         </div>
 
-                        {/* From bundle indicator if mapped */}
+                        {/* From bundle / mapped indicator if present */}
                         {item.fromBundle && (
                           <span className="psn-from-bundle-tag">
                             From bundle: {item.fromBundle}
+                          </span>
+                        )}
+                        {item.mappedFrom && (
+                          <span className="psn-from-bundle-tag psn-mapped-from-tag">
+                            🔗 Mapped from: {item.mappedFrom}
                           </span>
                         )}
 
@@ -864,8 +876,26 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                           </div>
                         )}
 
-                        {/* Actions for Collections / Individual Games: Split & Ignore */}
+                        {/* Actions for Collections / Individual Games: Map, Split & Ignore */}
                         <div className="psn-card-actions-bar" onClick={e => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="btn btn-tiny btn-ghost psn-action-btn"
+                            onClick={() => {
+                              setMapModal({
+                                open: true,
+                                sourceGame: item.originalPsnGame || {
+                                  name: titleName,
+                                  hoursPlayed: hoursNum,
+                                  cover: item.cover || ''
+                                }
+                              })
+                            }}
+                            title="Map this PSN title to an existing game in your library"
+                          >
+                            🔗 Map to Game
+                          </button>
+
                           <button
                             type="button"
                             className="btn btn-tiny btn-ghost psn-action-btn"
@@ -887,8 +917,8 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
                           <button
                             type="button"
                             className="btn btn-tiny btn-ghost psn-action-btn psn-action-btn--ignore"
-                            onClick={() => handleIgnoreGame(titleName)}
-                            title="Never show this game again in future syncs"
+                            onClick={() => handleIgnoreGame(item)}
+                            title="Ignore this game from future PlayStation syncs"
                           >
                             🚫 Ignore
                           </button>
@@ -931,6 +961,15 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
         )}
       </div>
 
+      {/* Map Game to Existing Sub-Modal */}
+      <MapGameModal
+        isOpen={mapModal.open}
+        sourceGame={mapModal.sourceGame}
+        library={library}
+        onClose={() => setMapModal({ open: false, sourceGame: null })}
+        onSaveMap={handleSaveMap}
+      />
+
       {/* Split Game Collection Sub-Modal */}
       <SplitGameModal
         isOpen={splitModal.open}
@@ -943,9 +982,10 @@ export default function PsnSyncModal({ isOpen, library, onClose, onApprove }) {
       {/* Mappings & Rules Manager Sub-Modal */}
       <MappingsManagerModal
         isOpen={mappingsModalOpen}
-        mappings={localMappings}
+        library={library}
+        rules={rules}
         onClose={() => setMappingsModalOpen(false)}
-        onRemoveMapping={handleRemoveMapping}
+        onRemoveRule={handleRemoveRule}
       />
     </div>
   )

@@ -19,17 +19,32 @@ export function normalizeTitle(title) {
 }
 
 /**
+ * Looks up a library game by its MongoDB _id.
+ */
+export function findGameById(library, gameId) {
+  if (!library || !gameId) return null
+  for (const [sectionKey, section] of Object.entries(library)) {
+    if (sectionKey.startsWith('_') || !section?.games) continue
+    const games = section.games || []
+    for (let idx = 0; idx < games.length; idx++) {
+      if (games[idx]._id === gameId) {
+        return { sectionKey, idx, game: games[idx] }
+      }
+    }
+  }
+  return null
+}
+
+/**
  * Searches the user's library for an existing game matching the PSN title.
- * Uses a two-pass algorithm:
- *   Pass 1: Exact normalized title match across the library.
- *   Pass 2: Fuzzy substring match ONLY when sequel/version numbers align.
+ * Pass 1: Exact normalized title match across the library.
+ * Pass 2: Fuzzy substring match ONLY when sequel/version numbers align.
  */
 export function findMatchingGame(library, psnTitle) {
   if (!library || typeof library !== 'object') return null
   const normPSN = normalizeTitle(psnTitle)
   if (!normPSN) return null
 
-  // Pass 1: Exact normalized title match across all sections
   for (const [sectionKey, section] of Object.entries(library)) {
     if (sectionKey.startsWith('_') || !section?.games) continue
     const games = section.games || []
@@ -41,7 +56,6 @@ export function findMatchingGame(library, psnTitle) {
     }
   }
 
-  // Pass 2: Fuzzy substring match (guarding against sequel mismatch, e.g. Hitman vs Hitman 2)
   const psnNumberMatch = normPSN.match(/\d+$/)
   const psnNumber = psnNumberMatch ? psnNumberMatch[0] : null
 
@@ -55,8 +69,6 @@ export function findMatchingGame(library, psnTitle) {
 
       const libNumberMatch = normLib.match(/\d+$/)
       const libNumber = libNumberMatch ? libNumberMatch[0] : null
-
-      // Do not fuzzy match if one has a sequel/number and the other does not or has a different number!
       if (psnNumber !== libNumber) continue
 
       if (
@@ -71,10 +83,11 @@ export function findMatchingGame(library, psnTitle) {
 }
 
 /**
- * Compares incoming PSN games against the local library to generate a staging diff.
- * Respects custom mappings:
- *   - 'ignore': skips the title completely so it never shows again
- *   - 'split': expands a collection into individual mapped games
+ * Compares incoming PSN games against the MongoDB-backed library to generate a staging diff.
+ * Respects schema rules from `_psn_rules`:
+ *   - `ignoreFromPsnSync` (ignored titles & library games)
+ *   - `parent` divisions (split collections)
+ *   - `mappedTo` (PSN titles or games mapped to another existing game)
  */
 export function generatePsnDiff(library, psnGames) {
   const changes = []
@@ -85,72 +98,89 @@ export function generatePsnDiff(library, psnGames) {
     return { changes, upToDateCount, ignoredCount }
   }
 
-  const mappings = library._psn_mappings || {}
-  const availableSections = Object.keys(library).filter(k => !k.startsWith('_'))
+  const rules = library._psn_rules || { ignored: [], splits: [], mappings: [] }
+  const ignoredNorms = new Set((rules.ignored || []).map((r) => r.psnTitleNorm || normalizeTitle(r.psnTitle || r.name)))
+  const splitByNorm = new Map((rules.splits || []).map((s) => [s.psnTitleNorm || normalizeTitle(s.originalTitle), s]))
+  const mapByNorm = new Map((rules.mappings || []).map((m) => [m.psnTitleNorm || normalizeTitle(m.sourceName), m]))
+
+  const availableSections = Object.keys(library).filter((k) => !k.startsWith('_'))
   if (availableSections.length === 0) {
     return { changes, upToDateCount, ignoredCount }
   }
 
   const defaultPlayedSection = availableSections.includes('played') ? 'played' : availableSections[0]
-
-  // Group raw PSN entries by target game to prevent duplicates & conflicts across platforms
   const grouped = new Map()
 
-  for (const psnGame of (psnGames || [])) {
+  for (const psnGame of psnGames || []) {
     const normPSN = normalizeTitle(psnGame.name)
-    const mapping = mappings[normPSN] || mappings[psnGame.name]
 
-    // 1. Check if title is mapped as IGNORE
-    if (mapping?.type === 'ignore') {
+    // 1. Check IGNORE rules (hidden PSN titles or library games with ignoreFromPsnSync)
+    if (ignoredNorms.has(normPSN)) {
       ignoredCount++
       continue
     }
 
-    // 2. Check if title is mapped as SPLIT (collection divided into multiple games)
-    if (mapping?.type === 'split' && Array.isArray(mapping.games)) {
-      for (const sub of mapping.games) {
-        // Direct match if sectionKey and idx are valid and game name matches
-        let subMatch = null
-        if (
-          sub.sectionKey &&
-          sub.idx != null &&
-          library[sub.sectionKey]?.games?.[sub.idx] &&
-          normalizeTitle(library[sub.sectionKey].games[sub.idx].name) === normalizeTitle(sub.name)
-        ) {
-          subMatch = {
-            sectionKey: sub.sectionKey,
-            idx: sub.idx,
-            game: library[sub.sectionKey].games[sub.idx]
-          }
-        } else {
-          subMatch = findMatchingGame(library, sub.name)
+    // 2. Check SPLIT collection rule (parent -> children)
+    const splitRule = splitByNorm.get(normPSN)
+    if (splitRule && Array.isArray(splitRule.games)) {
+      for (const sub of splitRule.games) {
+        const subMatch = (sub.gameId && findGameById(library, sub.gameId)) || findMatchingGame(library, sub.name)
+        if (subMatch?.game?.ignoreFromPsnSync) {
+          ignoredCount++
+          continue
         }
 
         const targetHours = sub.hours != null ? Number(sub.hours) : 0
-        const key = subMatch
-          ? `match:${subMatch.sectionKey}:${subMatch.idx}`
-          : `split-new:${normalizeTitle(sub.name)}`
+        const key = subMatch ? `match:${subMatch.sectionKey}:${subMatch.idx}` : `split-new:${normalizeTitle(sub.name)}`
 
         if (!grouped.has(key)) {
           grouped.set(key, {
             key,
             isSplit: true,
-            fromBundle: psnGame.name,
+            fromBundle: splitRule.originalTitle || psnGame.name,
             match: subMatch,
             name: sub.name,
             cover: sub.cover || psnGame.cover || '',
-            targetSection: sub.sectionKey || defaultPlayedSection,
+            targetSection: sub.sectionKey || subMatch?.sectionKey || defaultPlayedSection,
             hoursList: [targetHours],
             versions: [{ name: sub.name, hours: targetHours }],
-            originalPsnGame: psnGame
+            originalPsnGame: psnGame,
           })
         }
       }
       continue
     }
 
-    // 3. Match against library
-    const match = findMatchingGame(library, psnGame.name)
+    // 3. Check explicit MAPPED_TO rule, then normal library match (following game.mappedTo if set)
+    let match = null
+    let mappedFrom = null
+
+    const mappedRule = mapByNorm.get(normPSN)
+    if (mappedRule?.targetGameId) {
+      match = findGameById(library, mappedRule.targetGameId)
+      if (match) mappedFrom = psnGame.name
+    }
+
+    if (!match) {
+      const directMatch = findMatchingGame(library, psnGame.name)
+      if (directMatch?.game?.mappedTo?._id) {
+        const redirected = findGameById(library, directMatch.game.mappedTo._id)
+        if (redirected) {
+          match = redirected
+          mappedFrom = directMatch.game.name
+        } else {
+          match = directMatch
+        }
+      } else {
+        match = directMatch
+      }
+    }
+
+    if (match?.game?.ignoreFromPsnSync) {
+      ignoredCount++
+      continue
+    }
+
     const key = match
       ? `match:${match.sectionKey}:${match.idx}`
       : `new:${normPSN || psnGame.name.toLowerCase()}`
@@ -161,6 +191,7 @@ export function generatePsnDiff(library, psnGames) {
       grouped.set(key, {
         key,
         match,
+        mappedFrom,
         name: match ? match.game.name : psnGame.name,
         cover: match?.game.cover || psnGame.cover || '',
         targetSection: defaultPlayedSection,
@@ -171,10 +202,10 @@ export function generatePsnDiff(library, psnGames) {
             category: psnGame.category,
             hours,
             titleId: psnGame.titleId,
-            lastPlayed: psnGame.lastPlayedDateTime
-          }
+            lastPlayed: psnGame.lastPlayedDateTime,
+          },
         ],
-        originalPsnGame: psnGame
+        originalPsnGame: psnGame,
       })
     } else {
       const existing = grouped.get(key)
@@ -184,15 +215,17 @@ export function generatePsnDiff(library, psnGames) {
         category: psnGame.category,
         hours,
         titleId: psnGame.titleId,
-        lastPlayed: psnGame.lastPlayedDateTime
+        lastPlayed: psnGame.lastPlayedDateTime,
       })
       if (!existing.cover && psnGame.cover) {
         existing.cover = psnGame.cover
       }
+      if (!existing.mappedFrom && mappedFrom) {
+        existing.mappedFrom = mappedFrom
+      }
     }
   }
 
-  // Process each consolidated group into a single clean diff entry
   for (const item of grouped.values()) {
     const maxHours = Math.max(...item.hoursList)
     const sumHours = Math.round(item.hoursList.reduce((a, b) => a + b, 0) * 10) / 10
@@ -205,9 +238,6 @@ export function generatePsnDiff(library, psnGames) {
       const psnHours = trackHours ? maxHours : null
       const hoursDiff = trackHours ? Math.round((psnHours - currentHours) * 10) / 10 : 0
 
-      // If item was divided from a collection, the user explicitly allocated its hours.
-      // Any difference (even if hours decreased, e.g. 23.1h -> 7.7h) triggers an UPDATE_HOURS change.
-      // For sections without played time (e.g. multiplayer), never trigger playtime updates.
       const hoursChanged = !trackHours
         ? false
         : item.isSplit
@@ -219,8 +249,9 @@ export function generatePsnDiff(library, psnGames) {
 
       if (hoursChanged || sectionChanged || coverMissing) {
         changes.push({
-          id: `update-${item.match.sectionKey}-${item.match.game.name}`,
+          id: `update-${item.match.sectionKey}-${item.match.game._id || item.match.game.name}`,
           type: 'UPDATE_HOURS',
+          gameId: item.match.game._id,
           sectionKey: item.match.sectionKey,
           targetSection,
           trackHours,
@@ -234,16 +265,18 @@ export function generatePsnDiff(library, psnGames) {
           versions: item.versions,
           hasMultipleVersions,
           fromBundle: item.fromBundle || null,
+          mappedFrom: item.mappedFrom || null,
           isSplit: item.isSplit || false,
           updateCover: coverMissing ? item.cover : null,
           selected: true,
-          originalPsnGame: item.originalPsnGame
+          originalPsnGame: item.originalPsnGame,
         })
       } else {
         upToDateCount++
         changes.push({
-          id: `uptodate-${item.match.sectionKey}-${item.match.game.name}`,
+          id: `uptodate-${item.match.sectionKey}-${item.match.game._id || item.match.game.name}`,
           type: 'UP_TO_DATE',
+          gameId: item.match.game._id,
           sectionKey: item.match.sectionKey,
           sectionLabel: library[item.match.sectionKey]?.label || item.match.sectionKey,
           sectionIcon: library[item.match.sectionKey]?.icon || '🎮',
@@ -257,13 +290,13 @@ export function generatePsnDiff(library, psnGames) {
           versions: item.versions,
           hasMultipleVersions,
           fromBundle: item.fromBundle || null,
+          mappedFrom: item.mappedFrom || null,
           isSplit: item.isSplit || false,
           selected: false,
-          originalPsnGame: item.originalPsnGame
+          originalPsnGame: item.originalPsnGame,
         })
       }
     } else {
-      // New game not found in library
       changes.push({
         id: `add-${item.originalPsnGame?.titleId || normalizeTitle(item.name)}`,
         type: 'ADD_GAME',
@@ -277,77 +310,10 @@ export function generatePsnDiff(library, psnGames) {
         fromBundle: item.fromBundle || null,
         isSplit: item.isSplit || false,
         selected: true,
-        originalPsnGame: item.originalPsnGame
+        originalPsnGame: item.originalPsnGame,
       })
     }
   }
 
   return { changes, upToDateCount, ignoredCount }
-}
-
-/**
- * Applies only the approved/selected changes to produce a new library state.
- */
-export function applyApprovedChanges(library, approvedChanges, updatedMappings) {
-  if (!library || typeof library !== 'object') return library
-  const next = structuredClone(library)
-
-  if (updatedMappings) {
-    next._psn_mappings = { ...updatedMappings }
-  }
-
-  for (const change of approvedChanges) {
-    if (!change.selected) continue
-
-    if (change.type === 'UPDATE_HOURS') {
-      const section = next[change.sectionKey]
-      if (section && section.games) {
-        let game = null
-        if (section.games[change.idx] && normalizeTitle(section.games[change.idx].name) === normalizeTitle(change.gameName)) {
-          game = section.games[change.idx]
-        } else {
-          game = section.games.find(g => normalizeTitle(g.name) === normalizeTitle(change.gameName))
-        }
-
-        if (game) {
-          const finalSection = change.targetSection || change.sectionKey
-          if (allowsHours(finalSection)) {
-            if (change.newHours != null) {
-              game.hoursPlayed = change.newHours
-            }
-          } else {
-            delete game.hoursPlayed
-          }
-          if (change.updateCover && !game.cover) {
-            game.cover = change.updateCover
-          }
-
-          // Move section if targetSection was changed (e.g. from split modal)
-          if (change.targetSection && change.targetSection !== change.sectionKey && next[change.targetSection]?.games) {
-            const curIdx = section.games.indexOf(game)
-            if (curIdx !== -1) {
-              section.games.splice(curIdx, 1)
-              next[change.targetSection].games.push(game)
-            }
-          }
-        }
-      }
-    } else if (change.type === 'ADD_GAME') {
-      const targetSecKey = change.targetSection || Object.keys(next).find(k => !k.startsWith('_'))
-      const targetSec = next[targetSecKey]
-      if (targetSec && targetSec.games) {
-        const newGame = {
-          name: change.name,
-          cover: change.cover || '',
-          addedAt: Date.now()
-        }
-        if (allowsHours(targetSecKey) && change.hoursPlayed > 0) {
-          newGame.hoursPlayed = change.hoursPlayed
-        }
-        targetSec.games.push(newGame)
-      }
-    }
-  }
-
-  return next
 }

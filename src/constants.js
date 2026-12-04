@@ -3,8 +3,8 @@
 // OKLCH lightness band 0.48–0.67 (the old green/yellow sat at 0.72/0.80 and
 // glared), chroma floor, >=3:1 against the surface, and no colour-blind
 // collision (the old blue and purple were ΔE 0.9 apart under deuteranopia).
-// Colour only — section names always come from the gist (`section.label`), so a
-// hardcoded label here can't drift from what the section heading shows.
+// Colour only — section names always come from the database (`section.label`),
+// so a hardcoded label here can't drift from what the section heading shows.
 export const THEMES = {
   played:      { color: '#16a34a', border: 'rgba(22,163,74,0.2)'  },
   wishlist:    { color: '#d97706', border: 'rgba(217,119,6,0.2)'  },
@@ -19,9 +19,6 @@ export const NO_HOURS_SECTIONS = ['multiplayer']
 
 // All games except multiplayer support tracking hours played
 export const allowsHours = (sectionKey) => !NO_HOURS_SECTIONS.includes(sectionKey)
-
-// Legacy array for backward compatibility
-export const HOURS_SECTIONS = ['played', 'wishlist', 'bought', 'abandoned', 'backlog']
 
 // Sections with hours tracking can be sorted by hours or manual order
 export const isSortable = (sectionKey) => allowsHours(sectionKey)
