@@ -148,7 +148,6 @@ export async function buildLibraryPayload() {
       _id: String(g._id),
       sourceName: g.psnTitle || g.name,
       psnTitleNorm: g.psnTitleNorm || normalizeTitle(g.psnTitle || g.name),
-      sourceCover: g.imageUrl || '',
       hiddenFromLibrary: Boolean(g.hiddenFromLibrary),
       targetGameId: String(g.mappedTo._id),
       targetName: g.mappedTo.name,
@@ -356,7 +355,7 @@ export async function reorderGames(req, res) {
 
 export async function mapGameToExisting(req, res) {
   try {
-    const { sourceGameId, psnTitle, cover, targetGameId } = req.body
+    const { sourceGameId, psnTitle, targetGameId } = req.body
     if (!targetGameId || !mongoose.Types.ObjectId.isValid(targetGameId)) {
       return res.status(400).json({ error: 'Valid targetGameId is required' })
     }
@@ -395,30 +394,26 @@ export async function mapGameToExisting(req, res) {
       }
 
       const existingHidden = await Game.findOne({ psnTitleNorm: norm, hiddenFromLibrary: true })
-      const uploadedCover = await resolveCloudinaryCover(
-        cover,
-        existingHidden?.imageUrl || '',
-        existingHidden?.imagePublicId || ''
-      )
-
-      const updateFields = {
-        name: cleanTitle,
-        psnTitle: cleanTitle,
-        psnTitleNorm: norm,
-        section: targetGame.section,
-        hiddenFromLibrary: true,
-        mappedTo: targetGame._id,
-        ignoreFromPsnSync: false,
-        isDividedParent: false,
-      }
-      if (uploadedCover) {
-        updateFields.imageUrl = uploadedCover.imageUrl
-        updateFields.imagePublicId = uploadedCover.imagePublicId
+      if (existingHidden?.imagePublicId) {
+        await deleteImageFromCloudinary(existingHidden.imagePublicId)
       }
 
       await Game.findOneAndUpdate(
         { psnTitleNorm: norm, hiddenFromLibrary: true },
-        { $set: updateFields },
+        {
+          $set: {
+            name: cleanTitle,
+            psnTitle: cleanTitle,
+            psnTitleNorm: norm,
+            section: targetGame.section,
+            hiddenFromLibrary: true,
+            mappedTo: targetGame._id,
+            ignoreFromPsnSync: false,
+            isDividedParent: false,
+            imageUrl: '',
+            imagePublicId: '',
+          },
+        },
         { upsert: true, new: true }
       )
     } else {

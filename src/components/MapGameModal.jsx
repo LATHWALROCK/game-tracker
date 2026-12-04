@@ -50,7 +50,7 @@ export default function MapGameModal({ isOpen, sourceGame, library, onClose, onS
       setError('Please select an existing game from your library.')
       return
     }
-    onSaveMap(sourceGame.name, targetGame._id, sourceGame.cover || '')
+    onSaveMap(sourceGame.name, targetGame._id)
     onClose()
   }
 

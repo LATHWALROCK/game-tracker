@@ -74,35 +74,67 @@ html, body, #root {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  padding: 0.45rem 1rem;
+  padding: 0.5rem 1rem;
   border-radius: var(--radius);
   font-size: 0.85rem;
   font-weight: 600;
-  height: 36px;
-  line-height: 1;
+  min-height: 36px;
+  line-height: 1.1;
+  white-space: nowrap;
   box-sizing: border-box;
   cursor: pointer;
-  border: none;
-  transition: opacity var(--transition), background var(--transition), transform var(--transition);
+  border: 1px solid transparent;
+  transition: opacity var(--transition), background var(--transition), border-color var(--transition), box-shadow var(--transition), transform var(--transition);
 }
-.btn:hover   { opacity: 0.9; }
-.btn:active  { transform: scale(0.97); }
-.btn-primary { background: var(--accent); color: #fff; }
-.btn-ghost   { background: var(--surface2); color: var(--text); }
-.btn-danger  { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+.btn:hover   { opacity: 0.95; }
+.btn:active  { transform: scale(0.98); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn-tiny {
+  min-height: 28px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.75rem;
+  border-radius: 7px;
+}
+.btn-primary {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.28);
+}
+.btn-primary:hover {
+  background: linear-gradient(135deg, #9333ea 0%, #7c3aed 100%);
+}
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+.btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.btn-danger  { background: rgba(239,68,68,0.14); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
 
 /* Official PlayStation brand button */
 .btn-psn {
-  background: #00439c;
+  background: linear-gradient(135deg, #0070d1 0%, #00439c 100%);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.32);
+  box-shadow: 0 4px 14px rgba(0, 112, 209, 0.32);
 }
 .btn-psn:hover {
-  background: #0056cc;
+  background: linear-gradient(135deg, #0e82e8 0%, #0052bc 100%);
+  border-color: rgba(147, 197, 253, 0.45);
 }
 .ps-logo {
   flex-shrink: 0;
   display: block;
+}
+
+@media (max-width: 600px) {
+  .navbar { padding: 0 1rem; }
+  .brand { font-size: 1rem; }
+  .nav-actions { gap: 0.4rem; }
+  .nav-actions .btn { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
 }
 
 .btn:focus-visible,
@@ -939,13 +971,55 @@ html, body, #root {
 /* ── PLAYSTATION SYNC MODAL ─────────────────────────── */
 .modal--psn-sync {
   width: 100%;
-  max-width: 580px;
+  max-width: 560px;
   padding: 1.5rem;
   transition: max-width 0.2s ease;
 }
 .modal--psn-sync-wide {
-  max-width: 940px;
-  width: 94vw;
+  max-width: 980px;
+  width: 95vw;
+  height: min(760px, calc(100dvh - 2rem));
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.psn-modal-header--review {
+  padding: 1.2rem 1.5rem 0.9rem;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+.psn-step-review {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.psn-review-controls {
+  flex-shrink: 0;
+  padding: 0 1.5rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.psn-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.9rem 1.5rem;
+  overscroll-behavior: contain;
+}
+.psn-scroll-body::-webkit-scrollbar {
+  width: 8px;
+}
+.psn-scroll-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.psn-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+.psn-scroll-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 .psn-header-titles {
   display: flex;
@@ -1024,10 +1098,8 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.85rem;
-  padding-bottom: 0.85rem;
-  margin-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border);
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
   flex-wrap: wrap;
 }
 .psn-search-box {
@@ -1035,8 +1107,8 @@ html, body, #root {
   display: flex;
   align-items: center;
   flex: 1;
-  min-width: 220px;
-  max-width: 360px;
+  min-width: 200px;
+  max-width: 280px;
 }
 .psn-search-icon {
   position: absolute;
@@ -1144,19 +1216,22 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 0.85rem;
   flex-wrap: wrap;
-  gap: 0.65rem;
+  gap: 0.6rem;
 }
 .psn-sub-info {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
 }
 .psn-sub-count strong {
   color: var(--text);
+}
+.psn-dot-sep {
+  margin: 0 0.45rem;
+  opacity: 0.5;
 }
 .psn-selected-pill {
   color: var(--text-muted);
@@ -1167,111 +1242,175 @@ html, body, #root {
 .psn-action-controls {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   flex-wrap: wrap;
 }
 .psn-btn-group {
   display: flex;
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--surface2);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
+  min-height: 30px;
 }
 .psn-btn-group .btn-tiny {
   border: none;
   border-radius: 0;
-  padding: 0.25rem 0.55rem;
+  min-height: 28px;
+  padding: 0.25rem 0.6rem;
   font-size: 0.74rem;
+  background: transparent;
+}
+.psn-btn-group .btn-tiny:hover {
+  background: rgba(255, 255, 255, 0.06);
 }
 .psn-btn-group .btn-tiny + .btn-tiny {
   border-left: 1px solid var(--border);
 }
-.psn-chip-group {
-  display: flex;
-  gap: 0.35rem;
-}
 .psn-toggle-chip {
   background: var(--surface2);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--text-muted);
   font-size: 0.74rem;
   font-weight: 500;
-  padding: 0.24rem 0.55rem;
-  border-radius: 6px;
+  min-height: 30px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 7px;
   cursor: pointer;
   transition: all var(--transition);
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
 }
 .psn-toggle-chip:hover {
   color: var(--text);
   border-color: rgba(255, 255, 255, 0.2);
 }
 .psn-toggle-chip--active {
-  background: rgba(124, 58, 237, 0.15);
-  border-color: rgba(124, 58, 237, 0.45);
+  background: rgba(124, 58, 237, 0.18);
+  border-color: rgba(124, 58, 237, 0.5);
   color: #c4b5fd;
   font-weight: 600;
 }
 .psn-rules-btn {
+  min-height: 30px;
   white-space: nowrap;
 }
 .psn-batch-section-wrap {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   background: var(--surface2);
-  padding: 0.15rem 0.4rem;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  min-height: 30px;
+  padding: 0.15rem 0.45rem 0.15rem 0.6rem;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .psn-batch-label {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   color: var(--text-muted);
   white-space: nowrap;
 }
 .psn-select--batch {
-  padding: 0.2rem 0.4rem;
+  padding: 0.18rem 0.45rem;
   font-size: 0.74rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 5px;
 }
 
-/* ── CHANGES GRID (WIDE) ────────────────────────────── */
-.psn-changes-list {
-  max-height: 480px;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-  gap: 0.75rem;
-  padding-right: 0.25rem;
+/* ── HORIZONTAL ROW LIST ────────────────────────────── */
+.psn-rows-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
 }
-.psn-change-card {
+.psn-row {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: space-between;
+  gap: 1rem;
   background: var(--surface2);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.75rem 0.9rem;
+  border-radius: 11px;
+  padding: 0.65rem 0.85rem;
+  cursor: pointer;
   transition: border-color var(--transition), background var(--transition);
 }
-.psn-change-card--selected {
-  border-color: rgba(124, 58, 237, 0.6);
-  background: rgba(124, 58, 237, 0.08);
+.psn-row:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
 }
-.psn-change-card--uptodate {
-  border-color: rgba(16, 185, 129, 0.22);
-  background: rgba(16, 185, 129, 0.03);
+.psn-row--selected {
+  border-color: rgba(139, 92, 246, 0.52);
+  background: linear-gradient(90deg, rgba(124, 58, 237, 0.12) 0%, var(--surface2) 55%);
 }
-.psn-change-card--uptodate:hover {
-  border-color: rgba(16, 185, 129, 0.4);
+.psn-row--selected:hover {
+  border-color: rgba(139, 92, 246, 0.75);
+}
+.psn-row--uptodate {
+  border-color: rgba(16, 185, 129, 0.18);
+  background: rgba(16, 185, 129, 0.025);
+  cursor: default;
+}
+.psn-row--uptodate:hover {
+  border-color: rgba(16, 185, 129, 0.32);
+  background: rgba(16, 185, 129, 0.04);
+}
+.psn-row-main {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex: 1;
+  min-width: 0;
+}
+.psn-row-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+.psn-row-title-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.psn-row-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.psn-versions-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
+  font-size: 0.72rem;
+}
+.psn-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+.psn-card-check {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 .psn-card-check--uptodate {
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: 5px;
   background: rgba(16, 185, 129, 0.15);
   border: 1px solid rgba(16, 185, 129, 0.4);
   color: #34d399;
@@ -1292,15 +1431,17 @@ html, body, #root {
 .psn-card-cover {
   width: 48px;
   height: 48px;
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
   flex-shrink: 0;
   background: var(--surface);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .psn-thumb {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 .psn-thumb-placeholder {
   width: 100%;
@@ -1311,25 +1452,11 @@ html, body, #root {
   justify-content: center;
   color: var(--text-muted);
 }
-.psn-card-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  min-width: 0;
-}
-.psn-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
 .psn-card-title {
-  font-size: 0.88rem;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 0.93rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 .psn-type-badge {
   font-size: 0.68rem;
@@ -1355,12 +1482,6 @@ html, body, #root {
   color: #34d399;
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
-.psn-diff-row--uptodate {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
 .psn-hours-synced {
   font-weight: 600;
   color: #34d399;
@@ -1372,15 +1493,6 @@ html, body, #root {
   border-radius: 4px;
   padding: 0.1rem 0.35rem;
   font-size: 0.72rem;
-  color: var(--text-muted);
-}
-.psn-uptodate-text {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  font-style: italic;
-}
-.psn-card-diff {
-  font-size: 0.8rem;
   color: var(--text-muted);
 }
 .psn-diff-row {
@@ -1423,18 +1535,6 @@ html, body, #root {
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
 }
-.psn-versions-detected {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-  margin-top: 0.2rem;
-  padding: 0.25rem 0.5rem;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 6px;
-  font-size: 0.72rem;
-}
 .psn-version-label {
   color: var(--text-muted);
   font-weight: 500;
@@ -1459,10 +1559,9 @@ html, body, #root {
   color: #fff;
 }
 .psn-section-picker {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  margin-left: auto;
 }
 .psn-picker-label {
   font-size: 0.75rem;
@@ -1470,12 +1569,16 @@ html, body, #root {
 }
 .psn-select {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
   color: var(--text);
-  padding: 0.2rem 0.5rem;
-  font-size: 0.78rem;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.76rem;
   cursor: pointer;
+  transition: border-color var(--transition);
+}
+.psn-select:hover {
+  border-color: rgba(255, 255, 255, 0.24);
 }
 .psn-select:focus {
   outline: 2px solid var(--accent);
@@ -1498,24 +1601,42 @@ html, body, #root {
   font-size: 0.85rem;
   color: var(--text-muted);
 }
+.psn-review-footer {
+  flex-shrink: 0;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.9rem 1.5rem;
+  margin-top: 0;
+  background: rgba(15, 15, 22, 0.55);
+  border-top: 1px solid var(--border);
+}
 .psn-footer-right {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.55rem;
+  align-items: center;
 }
 
 @media (max-width: 768px) {
   .modal--psn-sync-wide {
     width: 96vw;
-    padding: 1.25rem 1rem;
+    height: calc(100dvh - 1.5rem);
   }
-  .psn-changes-list {
-    grid-template-columns: 1fr;
-    max-height: 400px;
+  .psn-modal-header--review {
+    padding: 1rem 1rem 0.75rem;
+  }
+  .psn-review-controls {
+    padding: 0 1rem 0.75rem;
+  }
+  .psn-scroll-body {
+    padding: 0.75rem 1rem;
+  }
+  .psn-review-footer {
+    padding: 0.75rem 1rem;
   }
   .psn-toolbar {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.65rem;
+    gap: 0.55rem;
   }
   .psn-search-box {
     max-width: 100%;
@@ -1533,15 +1654,28 @@ html, body, #root {
     width: 100%;
     justify-content: flex-start;
   }
+  .psn-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+  .psn-row-actions {
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .psn-row-actions .psn-action-btn--ignore {
+    margin-left: auto;
+  }
 }
 
 
 /* ── PSN PERSISTENT LOGIN & CONNECTED STATE ──────────── */
 .psn-connected-card {
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.25rem;
+  background: linear-gradient(155deg, rgba(0, 67, 156, 0.16) 0%, var(--surface2) 55%);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  border-radius: var(--radius-lg);
+  padding: 1.35rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 .psn-connected-badge {
   display: inline-flex;
@@ -1550,13 +1684,13 @@ html, body, #root {
   background: rgba(34, 197, 94, 0.12);
   color: #4ade80;
   border: 1px solid rgba(34, 197, 94, 0.3);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  padding: 0.15rem 0.55rem;
+  padding: 0.22rem 0.6rem;
   border-radius: 999px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  margin-bottom: 0.85rem;
+  flex-shrink: 0;
 }
 .psn-connected-dot {
   width: 6px;
@@ -1568,39 +1702,81 @@ html, body, #root {
 .psn-user-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.85rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.9rem;
+  flex-wrap: wrap;
+}
+.psn-user-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
 }
 .psn-avatar-circle {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #00439c;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0070d1 0%, #00439c 100%);
+  border: 1px solid rgba(147, 197, 253, 0.3);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.2rem;
   color: #fff;
   flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(0, 67, 156, 0.45);
+  box-shadow: 0 6px 16px rgba(0, 67, 156, 0.45);
 }
 .psn-user-details {
   display: flex;
   flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
 }
 .psn-user-name {
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   font-weight: 700;
   color: var(--text);
+  letter-spacing: -0.01em;
 }
 .psn-user-sub {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
 }
 .psn-connected-desc {
   font-size: 0.84rem;
   color: var(--text-muted);
-  line-height: 1.5;
+  line-height: 1.55;
+}
+.psn-connected-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1.05rem;
+  border-top: 1px solid var(--border);
+}
+.psn-disconnect-btn {
+  color: var(--text-muted);
+}
+.psn-disconnect-btn:hover {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+.psn-sync-cta {
+  min-height: 40px;
+  padding: 0.55rem 1.15rem;
+}
+
+@media (max-width: 480px) {
+  .psn-connected-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .psn-connected-actions .btn {
+    width: 100%;
+  }
 }
 .psn-login-intro {
   font-size: 0.85rem;
@@ -1990,22 +2166,17 @@ html, body, #root {
   margin-top: 0.75rem;
 }
 
-/* ── PSN CARD ACTIONS BAR ────────────────────────────── */
-.psn-card-actions-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.35rem;
-}
 .psn-action-btn {
-  padding: 0.2rem 0.5rem;
+  min-height: 28px;
+  padding: 0.25rem 0.6rem;
   font-size: 0.72rem;
-  border-radius: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .psn-action-btn:hover {
-  background: var(--surface2);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 .psn-action-btn--ignore {
   color: var(--text-muted);
@@ -2016,14 +2187,12 @@ html, body, #root {
   background: rgba(239, 68, 68, 0.08);
 }
 .psn-from-bundle-tag {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   color: #c084fc;
   background: rgba(168, 85, 247, 0.12);
   border: 1px solid rgba(168, 85, 247, 0.25);
-  padding: 0.1rem 0.4rem;
+  padding: 0.1rem 0.42rem;
   border-radius: 4px;
-  align-self: flex-start;
-  margin-top: 0.15rem;
 }
 
 /* ── MAPPINGS MANAGER MODAL ─────────────────────────── */
@@ -2115,66 +2284,99 @@ html, body, #root {
   border: 1px solid rgba(59, 130, 246, 0.3);
 }
 
-/* ── CLOUDINARY IMAGE UPLOAD & GAME FORM EXTRAS ─────── */
-.cover-upload-field {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.7rem;
-}
-.cover-preview--lg {
-  width: 64px;
-  height: 64px;
-  flex: 0 0 auto;
-}
-.cover-upload-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-  flex: 1;
-  min-width: 0;
-}
-.cover-upload-controls .form-help {
-  width: 100%;
-  margin-top: 0.15rem;
-}
+/* ── IMAGE UPLOAD & GAME FORM EXTRAS ────────────────── */
 .cover-file-input-hidden {
   display: none;
 }
-.cover-remove-btn {
-  color: #f87171;
-}
-.form-checkbox-row {
+.cover-upload-field {
   display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
+  align-items: center;
+  gap: 0.95rem;
   background: var(--surface2);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 0.7rem 0.85rem;
-  cursor: pointer;
+  border-radius: 12px;
+  padding: 0.75rem;
+  transition: border-color var(--transition), background var(--transition);
 }
-.form-checkbox-row input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  accent-color: var(--accent);
-  cursor: pointer;
+.cover-upload-field--drag {
+  border-color: var(--accent);
+  background: rgba(124, 58, 237, 0.08);
 }
-.form-checkbox-title {
+.cover-preview--lg {
+  width: 72px;
+  height: 72px;
+  border-radius: 9px;
+  flex: 0 0 auto;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.cover-upload-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+.cover-upload-filename {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.form-label-row {
+.cover-upload-size {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.cover-upload-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.4rem;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+  flex-wrap: wrap;
+}
+.cover-remove-btn {
+  background: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.26);
+}
+.cover-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.cover-dropzone {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 1.25rem 1rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1.5px dashed rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  cursor: pointer;
+  color: var(--text);
+  transition: border-color var(--transition), background var(--transition);
+}
+.cover-dropzone:hover,
+.cover-dropzone--drag {
+  border-color: var(--accent);
+  background: rgba(124, 58, 237, 0.08);
+}
+.cover-dropzone-icon {
+  font-size: 1.45rem;
+  line-height: 1;
+  margin-bottom: 0.15rem;
+}
+.cover-dropzone-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.cover-dropzone-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 /* ── DETAIL RULE PILLS ──────────────────────────────── */
@@ -2287,11 +2489,6 @@ html, body, #root {
   align-items: center;
   gap: 0.55rem;
   margin-top: 0.25rem;
-}
-.mapping-arrow {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  font-weight: 700;
 }
 .mapping-mini-thumb,
 .mapping-mini-thumb-placeholder {

@@ -172,13 +172,6 @@ export default function MappingsManagerModal({ isOpen, library, rules, onClose, 
 
                     <div className="mapping-target-preview">
                       <Cover
-                        src={item.sourceCover}
-                        alt={item.sourceName}
-                        className="mapping-mini-thumb"
-                        placeholderClassName="mapping-mini-thumb-placeholder"
-                      />
-                      <span className="mapping-arrow">→</span>
-                      <Cover
                         src={item.targetCover}
                         alt={item.targetName}
                         className="mapping-mini-thumb"
