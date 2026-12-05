@@ -33,6 +33,14 @@ export default function DetailModal({ isOpen, game, sectionKey, sectionLabel, on
     <>
       <div className="modal-overlay" {...overlayProps}>
         <div className="modal modal--detail">
+          <button
+            type="button"
+            className="modal-close detail-modal-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            ✕
+          </button>
 
           {/* Hero: the cover doubles as its own blurred backdrop */}
           <div className="detail-hero">

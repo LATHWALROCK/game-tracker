@@ -29,14 +29,14 @@ export default function Select({ value, options, onChange, label, align = 'right
       }
     }
 
-    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('pointerdown', handlePointerDown)
     document.addEventListener('keydown', handleKeyDown)
 
     // Focus the selected option so arrow keys work immediately.
     menuRef.current?.querySelector('[aria-selected="true"]')?.focus()
 
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [open])

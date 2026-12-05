@@ -22,6 +22,19 @@ html, body, #root {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
+  overflow-x: clip;
+}
+
+.btn,
+.game-card,
+.psn-row,
+.psn-tab,
+.psn-toggle-chip,
+.sel-trigger,
+.sel-option,
+.game-picker-trigger,
+.modal-close {
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* ── NAVBAR ─────────────────────────────────────────── */
@@ -39,9 +52,14 @@ html, body, #root {
   border-bottom: 1px solid var(--border);
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   font-size: 1.1rem;   /* explicit: it's an h1 now, which has a UA default */
   font-weight: 700;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+  min-width: 0;
 }
 .save-status {
   display: inline-flex;
@@ -50,6 +68,10 @@ html, body, #root {
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+.nav-svg-icon {
+  flex-shrink: 0;
+  display: block;
 }
 .save-dot {
   width: 6px;
@@ -130,11 +152,36 @@ html, body, #root {
   display: block;
 }
 
-@media (max-width: 600px) {
-  .navbar { padding: 0 1rem; }
-  .brand { font-size: 1rem; }
-  .nav-actions { gap: 0.4rem; }
-  .nav-actions .btn { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
+@media (max-width: 640px) {
+  .navbar {
+    height: 56px;
+    padding-left: max(0.85rem, env(safe-area-inset-left));
+    padding-right: max(0.85rem, env(safe-area-inset-right));
+  }
+  .brand { font-size: 0.98rem; gap: 0.35rem; }
+  .save-status-label { display: none; }
+  .nav-actions { gap: 0.45rem; }
+  .nav-btn-label { display: none; }
+  .nav-actions .nav-icon-btn {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: 10px;
+  }
+  .nav-rules-btn { position: relative; }
+  .nav-rules-btn .nav-rules-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    font-size: 0.65rem;
+    background: #7c3aed;
+    color: #fff;
+    border: 1.5px solid var(--bg);
+  }
 }
 
 .btn:focus-visible,
@@ -388,7 +435,7 @@ html, body, #root {
 @media (max-width: 480px) {
   .section-icon-tile { width: 36px; height: 36px; font-size: 1.05rem; border-radius: 11px; }
   .section-title     { font-size: 1.15rem; }
-  .section-sort      { padding: 0.35rem 0.6rem; font-size: 0.74rem; }
+  .section-sort .sel-trigger { padding: 0.35rem 0.55rem; font-size: 0.75rem; min-height: 34px; }
 }
 .section-empty {
   display: flex;
@@ -786,8 +833,23 @@ html, body, #root {
   from { opacity: 0; transform: scale(0.96) translateY(4px); }
   to   { opacity: 1; transform: scale(1) translateY(0); }
 }
-.modal--detail { max-width: 500px; padding: 0; overflow: hidden; }
+.modal--detail { max-width: 500px; padding: 0; overflow-x: hidden; overflow-y: auto; }
 .modal--form   { max-width: 480px; }
+.detail-modal-close {
+  background: rgba(15, 15, 19, 0.55);
+  border-radius: 999px;
+  color: #fff;
+  backdrop-filter: blur(6px);
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.detail-modal-close:hover {
+  background: rgba(15, 15, 19, 0.8);
+  color: #fff;
+}
 
 /* ── DETAIL HERO ────────────────────────────────────── */
 .detail-hero {
@@ -2654,4 +2716,273 @@ html, body, #root {
 .mapping-child-meta {
   font-size: 0.68rem;
   color: var(--text-muted);
+}
+
+
+/* ── TOUCH & MOBILE RESPONSIVE ENHANCEMENTS ─────────── */
+@media (hover: none) {
+  .game-card:hover {
+    transform: none;
+    box-shadow: none;
+    border-color: var(--theme-border, var(--border));
+  }
+  .game-card:active {
+    transform: scale(0.98);
+  }
+  .detail-cover--clickable:hover {
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .main-content {
+    padding: 1.15rem max(0.85rem, env(safe-area-inset-left)) calc(2rem + env(safe-area-inset-bottom)) max(0.85rem, env(safe-area-inset-right));
+  }
+
+  .stats-panel {
+    margin-bottom: 1.75rem;
+    gap: 0.6rem;
+  }
+
+  .game-section {
+    margin-bottom: 2.15rem;
+  }
+
+  .section-header {
+    margin-bottom: 1rem;
+  }
+
+  /* Prevent Safari iOS auto-zoom when tapping inputs/selects */
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .psn-search-input,
+  .psn-select,
+  .split-input,
+  .split-select,
+  .game-picker-search-input {
+    font-size: 16px;
+  }
+
+  .psn-select {
+    padding: 0.3rem 0.55rem;
+    min-height: 34px;
+  }
+
+  .sel-option {
+    min-height: 40px;
+    padding: 0.5rem 0.65rem;
+  }
+
+  /* Bottom-sheet ergonomics for phone modals */
+  .modal-overlay {
+    padding: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    align-items: flex-end;
+  }
+
+  .modal {
+    max-width: 100%;
+    border-radius: 16px;
+    padding: 1.25rem 1rem calc(1.2rem + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .modal--detail {
+    padding: 0;
+  }
+
+  .modal--split-game,
+  .modal--map-game {
+    overflow-y: auto;
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .modal-header {
+    padding-right: 2rem;
+    margin-bottom: 1rem;
+  }
+
+  .modal-close {
+    top: 0.75rem;
+    right: 0.75rem;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Full-screen sheet for PSN Review modal */
+  .modal-overlay:has(.modal--psn-sync-wide) {
+    padding: 0;
+  }
+
+  .modal--psn-sync-wide {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+  }
+
+  .psn-modal-header--review {
+    padding: max(0.85rem, env(safe-area-inset-top)) 1rem 0.7rem;
+    padding-right: 3rem;
+  }
+
+  .psn-review-controls {
+    padding: 0 1rem 0.75rem;
+  }
+
+  .psn-filter-tabs {
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .psn-filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .psn-tab {
+    flex-shrink: 0;
+    padding: 0.4rem 0.72rem;
+  }
+
+  .psn-scroll-body {
+    padding: 0.75rem 0.85rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .psn-row {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .psn-row-actions {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .psn-action-btn {
+    min-height: 34px;
+    padding: 0.3rem 0.65rem;
+  }
+
+  .psn-review-footer {
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+  }
+
+  .psn-footer-right {
+    flex: 1;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
+  /* Mappings manager & split modals on mobile */
+  .rules-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rules-toolbar .psn-search-box {
+    max-width: none;
+    min-width: 0;
+  }
+
+  .mappings-list {
+    max-height: 50dvh;
+  }
+
+  .mapping-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    padding: 0.75rem;
+  }
+
+  .split-hours-banner {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .split-game-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.65rem;
+  }
+
+  .split-row-num {
+    order: 1;
+  }
+
+  .split-col-title {
+    order: 2;
+    flex: 1 1 calc(100% - 76px);
+    min-width: 0;
+  }
+
+  .split-del-btn {
+    order: 3;
+    min-width: 34px;
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .split-col-hours {
+    order: 4;
+    flex: 1 1 95px;
+    width: auto;
+    min-width: 90px;
+  }
+
+  .split-col-section {
+    order: 5;
+    flex: 2 1 145px;
+    width: auto;
+  }
+
+  .game-picker-list {
+    max-height: 38dvh;
+  }
+
+  .toast {
+    left: 0.85rem;
+    right: 0.85rem;
+    bottom: max(0.85rem, env(safe-area-inset-bottom));
+    max-width: none;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .split-legend {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem 0.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .modal-footer:not(.psn-review-footer) {
+    gap: 0.5rem;
+  }
+  .modal-footer:not(.psn-review-footer) .btn {
+    flex: 1;
+  }
+
+  .psn-review-footer .btn {
+    padding: 0.45rem 0.7rem;
+    font-size: 0.8rem;
+  }
+
+  .psn-card-title {
+    font-size: 0.88rem;
+  }
 }
