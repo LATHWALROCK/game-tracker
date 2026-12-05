@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { allowsHours } from '../constants'
 
 async function safeJson(res) {
   try { return await res.json() } catch { return { error: `HTTP ${res.status}` } }
@@ -98,6 +99,48 @@ export function useGames() {
     })
   }, [apply, runMutation, loadGames])
 
+  const moveGame = useCallback(async (gameId, fromSection, toSection, targetIndex = null) => {
+    const prev = dataRef.current
+    if (!prev || !gameId || !fromSection || !toSection || fromSection === toSection) {
+      return Promise.resolve()
+    }
+    const sourceGames = prev[fromSection]?.games || []
+    const destGames = prev[toSection]?.games || []
+    const moving = sourceGames.find((g) => g._id === gameId)
+    if (!moving) return Promise.resolve()
+
+    const movedCopy = allowsHours(toSection)
+      ? { ...moving, section: toSection }
+      : { ...moving, section: toSection, hoursPlayed: undefined }
+
+    const nextSource = sourceGames.filter((g) => g._id !== gameId)
+    const nextDest = [...destGames]
+    const insertAt = targetIndex != null && targetIndex >= 0 && targetIndex <= nextDest.length
+      ? targetIndex
+      : nextDest.length
+    nextDest.splice(insertAt, 0, movedCopy)
+
+    apply({
+      ...prev,
+      [fromSection]: { ...prev[fromSection], games: nextSource },
+      [toSection]: { ...prev[toSection], games: nextDest },
+    })
+
+    const orderedIds = nextDest.map((g) => g._id).filter(Boolean)
+    try {
+      return await runMutation(() =>
+        fetch('/api/games/move', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameId, toSection, orderedIds }),
+        })
+      )
+    } catch (err) {
+      await loadGames()
+      throw err
+    }
+  }, [apply, runMutation, loadGames])
+
   const mapGame = useCallback((payload) => {
     return runMutation(() =>
       fetch('/api/games/map', {
@@ -155,6 +198,7 @@ export function useGames() {
     updateGame,
     deleteGame,
     reorderGames,
+    moveGame,
     mapGame,
     splitGame,
     ignoreGame,

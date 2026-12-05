@@ -46,6 +46,7 @@ export default function App() {
     updateGame,
     deleteGame,
     reorderGames,
+    moveGame,
     mapGame,
     splitGame,
     ignoreGame,
@@ -58,6 +59,9 @@ export default function App() {
   const [detailModal, setDetailModal] = useState({ open: false, game: null, sectionKey: null, idx: null })
   const [psnModalOpen, setPsnModalOpen] = useState(false)
   const [rulesModalOpen, setRulesModalOpen] = useState(false)
+  const [focusedSection, setFocusedSection] = useState(null)
+  const [dragItem, setDragItem] = useState(null) // { gameId, fromSection, fromIdx }
+  const [dropSection, setDropSection] = useState(null)
 
   const psnRules = data?._psn_rules || { ignored: [], splits: [], mappings: [] }
   const rulesCount =
@@ -115,6 +119,23 @@ export default function App() {
       showToast(e.message, 'error')
     }
   }, [reorderGames, showToast])
+
+  const handleToggleSectionFilter = useCallback((sectionKey) => {
+    setFocusedSection((prev) => (prev === sectionKey ? null : sectionKey))
+  }, [])
+
+  // MOVE A GAME ACROSS SHELVES VIA DRAG & DROP
+  const handleMoveGame = useCallback(async (gameId, fromSection, toSection, targetIndex = null) => {
+    setDragItem(null)
+    setDropSection(null)
+    try {
+      await moveGame(gameId, fromSection, toSection, targetIndex)
+      const label = data?.[toSection]?.label || toSection
+      showToast(`Moved to ${label}`, 'success')
+    } catch (e) {
+      showToast(e.message, 'error')
+    }
+  }, [moveGame, data, showToast])
 
   // APPLY MANUALLY APPROVED PSN CHANGES
   const handlePsnApply = useCallback(async (approvedChanges) => {
@@ -196,18 +217,34 @@ export default function App() {
 
         {!loading && !error && data && (
           <>
-            <StatsPanel data={data} />
+            <StatsPanel
+              data={data}
+              focusedSection={focusedSection}
+              onToggleSection={handleToggleSectionFilter}
+            />
             {Object.entries(data)
-              .filter(([key, section]) => !key.startsWith('_') && section && Array.isArray(section.games))
+              .filter(([key, section]) =>
+                !key.startsWith('_') &&
+                section &&
+                Array.isArray(section.games) &&
+                (!focusedSection || key === focusedSection)
+              )
               .map(([key, section]) => (
                 <GameSection
                   key={key}
                   sectionKey={key}
                   section={section}
+                  dragItem={dragItem}
+                  isDropSection={dropSection === key && dragItem?.fromSection !== key}
+                  onCardDragStart={setDragItem}
+                  onCardDragEnd={() => { setDragItem(null); setDropSection(null) }}
+                  onSectionDragOver={(secKey) => setDropSection(secKey)}
+                  onSectionDragLeave={(secKey) => setDropSection((prev) => (prev === secKey ? null : prev))}
                   onDelete={(sectionKey, idx) => handleDelete(sectionKey, idx)}
                   onDetail={(game, sectionKey, idx) =>
                     setDetailModal({ open: true, game, sectionKey, idx })}
                   onReorder={handleReorder}
+                  onMoveGame={handleMoveGame}
                   onAddToSection={() =>
                     setGameModal({ open: true, mode: 'add', editData: null, presetSection: key })}
                 />

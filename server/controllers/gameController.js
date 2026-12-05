@@ -355,6 +355,57 @@ export async function reorderGames(req, res) {
   }
 }
 
+export async function moveGameToSection(req, res) {
+  try {
+    const { gameId, toSection, orderedIds } = req.body
+    if (!gameId || !mongoose.Types.ObjectId.isValid(gameId) || !toSection) {
+      return res.status(400).json({ error: 'Valid gameId and toSection are required' })
+    }
+
+    const game = await Game.findOne({ _id: gameId, hiddenFromLibrary: false })
+    if (!game) {
+      return res.status(404).json({ error: 'Game not found' })
+    }
+
+    game.section = toSection
+    if (!allowsHours(toSection)) {
+      game.hoursPlayed = undefined
+    }
+
+    const validOrdered = Array.isArray(orderedIds)
+      ? orderedIds.filter((id) => mongoose.Types.ObjectId.isValid(id))
+      : []
+
+    const newIndex = validOrdered.indexOf(String(game._id))
+    if (newIndex !== -1) {
+      game.order = newIndex
+    } else {
+      const lastInSection = await Game.findOne({ section: toSection, hiddenFromLibrary: false })
+        .sort({ order: -1 })
+        .lean()
+      game.order = lastInSection ? (lastInSection.order || 0) + 1 : 0
+    }
+
+    await game.save()
+
+    if (validOrdered.length > 0) {
+      const ops = validOrdered.map((id, idx) => ({
+        updateOne: {
+          filter: { _id: id, section: toSection, hiddenFromLibrary: false },
+          update: { $set: { order: idx } },
+        },
+      }))
+      await Game.bulkWrite(ops)
+    }
+
+    const library = await buildLibraryPayload()
+    return res.status(200).json({ ok: true, library })
+  } catch (err) {
+    console.error('[moveGameToSection Error]', err)
+    return res.status(500).json({ error: err.message || 'Failed to move game' })
+  }
+}
+
 export async function mapGameToExisting(req, res) {
   try {
     const { sourceGameId, psnTitle, cover, hoursPlayed, targetGameId } = req.body

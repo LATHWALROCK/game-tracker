@@ -5,6 +5,7 @@ import {
   updateGame,
   deleteGame,
   reorderGames,
+  moveGameToSection,
   mapGameToExisting,
   splitGameCollection,
   ignoreGameForPsnSync,
@@ -17,6 +18,7 @@ router.get('/library', getLibrary)
 
 router.post('/games', createGame)
 router.put('/games/reorder', reorderGames)
+router.put('/games/move', moveGameToSection)
 router.post('/games/map', mapGameToExisting)
 router.post('/games/split', splitGameCollection)
 router.post('/games/ignore', ignoreGameForPsnSync)

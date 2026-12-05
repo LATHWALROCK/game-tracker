@@ -329,23 +329,65 @@ html, body, #root {
 }
 .split-seg {
   min-width: 4px;
-  transition: filter var(--transition);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: filter var(--transition), opacity var(--transition);
 }
 .split-seg:hover { filter: brightness(1.18); }
+.split-seg.is-active { filter: brightness(1.14); }
+.split-seg.is-dimmed { opacity: 0.28; }
+.split-seg:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+}
 
 .split-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 1.35rem;
+  gap: 0.35rem 0.75rem;
   list-style: none;
   margin-top: auto;
 }
 .split-legend-item {
+  min-width: 0;
+}
+.split-legend-btn {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  font-family: inherit;
   font-size: 0.8rem;
   min-width: 0;
+  width: 100%;
+  padding: 0.24rem 0.48rem;
+  margin: -0.24rem -0.2rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--transition), border-color var(--transition), opacity var(--transition);
+}
+.split-legend-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+.split-legend-btn.is-active {
+  background: var(--seg-border, var(--accent-dim));
+  border-color: var(--seg-color, var(--accent));
+}
+.split-legend-btn.is-active .split-legend-name {
+  color: #ffffff;
+}
+.split-legend-btn.is-dimmed {
+  opacity: 0.45;
+}
+.split-legend-btn:focus-visible {
+  outline: 2px solid var(--seg-color, var(--accent));
+  outline-offset: 2px;
 }
 .split-legend-dot {
   width: 9px;
@@ -355,7 +397,7 @@ html, body, #root {
 }
 .split-legend-icon  { font-size: 0.8rem; line-height: 1; }
 /* Text keeps text tokens; the dot beside it carries the identity */
-.split-legend-name  { color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.split-legend-name  { color: var(--text-muted); font-weight: 600; white-space: nowrap; transition: color var(--transition); }
 .split-legend-count { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .split-legend-pct   { color: var(--text-muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
 
@@ -370,7 +412,18 @@ html, body, #root {
 }
 
 /* ── SECTION ────────────────────────────────────────── */
-.game-section  { margin-bottom: 3rem; }
+.game-section {
+  margin-bottom: 3rem;
+  border-radius: var(--radius-lg);
+  transition: background var(--transition), box-shadow var(--transition);
+}
+.game-section--drop-target {
+  background: var(--theme-border, rgba(124, 58, 237, 0.08));
+  box-shadow: inset 0 0 0 1.5px var(--theme-color, var(--accent));
+  padding: 0.75rem;
+  margin-left: -0.75rem;
+  margin-right: -0.75rem;
+}
 
 .section-header { margin-bottom: 1.35rem; }
 .section-header-row {
@@ -518,6 +571,11 @@ html, body, #root {
   border: 1px dashed var(--theme-color, var(--border));
   border-radius: var(--radius-lg);
   background: var(--theme-border, transparent);
+  transition: background var(--transition), border-color var(--transition);
+}
+.section-empty--drop {
+  border-width: 2px;
+  border-color: var(--theme-color, var(--accent));
 }
 .section-empty-icon {
   display: grid;
@@ -3350,6 +3408,28 @@ html, body, #root {
 .gm-input-clear:hover {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.08);
+}
+
+.gm-dup-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.36rem 0.62rem;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.09);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.gm-dup-warning strong {
+  color: #ffffff;
+}
+.gm-dup-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 /* Shelf Selector (Status Dot Pills) */

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { THEMES, FALLBACK_THEME, allowsHours } from '../constants'
+import { normalizeTitle } from '../utils/psnDiff'
 import Cover from './Cover'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 import { CheckIcon, ClockIcon, CloseIcon, PlusIcon } from './PsnIcons'
@@ -71,6 +72,48 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
       }
     }
   }, [previewUrl])
+
+  const duplicateMatch = useMemo(() => {
+    const raw = name.trim()
+    if (!raw || !sections) return null
+    const rawLower = raw.toLowerCase()
+    const normInput = normalizeTitle(raw)
+    const editId = mode === 'edit' ? editData?.game?._id : null
+    const inputNum = normInput.match(/\d+$/)?.[0] || null
+
+    let partialMatch = null
+
+    for (const [secKey, sec] of Object.entries(sections)) {
+      if (secKey.startsWith('_') || !Array.isArray(sec?.games)) continue
+      for (const g of sec.games) {
+        if (!g?.name) continue
+        if (editId && g._id === editId) continue
+
+        const gLower = g.name.trim().toLowerCase()
+        const normG = normalizeTitle(g.name)
+        if (gLower === rawLower || (normInput && normG && normG === normInput)) {
+          return {
+            name: g.name,
+            sectionLabel: sec.label || secKey,
+            theme: THEMES[secKey] || FALLBACK_THEME,
+          }
+        }
+
+        if (!partialMatch && normInput.length >= 6 && normG.length >= 6) {
+          const gNum = normG.match(/\d+$/)?.[0] || null
+          if (inputNum === gNum && (normG.includes(normInput) || normInput.includes(normG))) {
+            partialMatch = {
+              name: g.name,
+              sectionLabel: sec.label || secKey,
+              theme: THEMES[secKey] || FALLBACK_THEME,
+            }
+          }
+        }
+      }
+    }
+
+    return partialMatch
+  }, [name, sections, mode, editData])
 
   if (!isOpen) return null
 
@@ -275,6 +318,18 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
               )}
             </div>
             {errors.name && <span className="form-error">{errors.name}</span>}
+            {!errors.name && duplicateMatch && (
+              <div className="gm-dup-warning" role="status">
+                <span
+                  className="gm-dup-dot"
+                  style={{ backgroundColor: duplicateMatch.theme.color }}
+                  aria-hidden="true"
+                />
+                <span>
+                  Already in <strong>{duplicateMatch.sectionLabel}</strong> ({duplicateMatch.name})
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Shelf Selector (Colored Status Dots) */}

@@ -2,7 +2,7 @@ import React from 'react'
 import { THEMES, FALLBACK_THEME } from '../constants'
 import { computeStats } from '../utils/gameStats'
 
-export default function StatsPanel({ data }) {
+export default function StatsPanel({ data, focusedSection = null, onToggleSection }) {
   const stats = computeStats(data)
   const themeOf = key => THEMES[key] || FALLBACK_THEME
 
@@ -28,36 +28,58 @@ export default function StatsPanel({ data }) {
 
       {/* Part-to-whole: how the library splits across sections */}
       {stats.totalGames > 0 && (
-        <div className="stats-split">
+        <div className={`stats-split ${focusedSection ? 'has-filter' : ''}`}>
           <span className="stats-split-label">Library split</span>
 
-          <div className="split-bar" role="img"
-               aria-label={segments.map(s => `${s.label}: ${s.count}`).join(', ')}>
-            {segments.map(s => (
-              <div
-                key={s.key}
-                className="split-seg"
-                style={{ flexGrow: s.count, background: themeOf(s.key).color }}
-              />
-            ))}
+          <div className="split-bar" role="group" aria-label="Filter library by section">
+            {segments.map(s => {
+              const isActive = focusedSection === s.key
+              const isDimmed = Boolean(focusedSection && !isActive)
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  className={`split-seg ${isActive ? 'is-active' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
+                  style={{ flexGrow: s.count, background: themeOf(s.key).color }}
+                  onClick={() => onToggleSection?.(s.key)}
+                  aria-pressed={isActive}
+                  aria-label={isActive ? `Show all shelves (currently ${s.label})` : `Show only ${s.label} (${s.count})`}
+                  title={isActive ? `Show all shelves` : `Show only ${s.label}`}
+                />
+              )
+            })}
           </div>
 
           {/* Legend carries identity and every value, so nothing is colour-only
               or hidden behind a hover */}
           <ul className="split-legend">
-            {stats.sections.map(s => (
-              <li key={s.key} className="split-legend-item">
-                <span
-                  className="split-legend-dot"
-                  style={{ background: themeOf(s.key).color }}
-                  aria-hidden="true"
-                />
-                <span className="split-legend-icon" aria-hidden="true">{s.icon}</span>
-                <span className="split-legend-name">{s.label}</span>
-                <span className="split-legend-count">{s.count}</span>
-                <span className="split-legend-pct">{Math.round(s.percent)}%</span>
-              </li>
-            ))}
+            {stats.sections.map(s => {
+              const theme = themeOf(s.key)
+              const isActive = focusedSection === s.key
+              const isDimmed = Boolean(focusedSection && !isActive)
+              return (
+                <li key={s.key} className="split-legend-item">
+                  <button
+                    type="button"
+                    className={`split-legend-btn ${isActive ? 'is-active' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
+                    style={{ '--seg-color': theme.color, '--seg-border': theme.border }}
+                    onClick={() => onToggleSection?.(s.key)}
+                    aria-pressed={isActive}
+                    title={isActive ? 'Show all shelves' : `Show only ${s.label}`}
+                  >
+                    <span
+                      className="split-legend-dot"
+                      style={{ background: theme.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="split-legend-icon" aria-hidden="true">{s.icon}</span>
+                    <span className="split-legend-name">{s.label}</span>
+                    <span className="split-legend-count">{s.count}</span>
+                    <span className="split-legend-pct">{Math.round(s.percent)}%</span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}
