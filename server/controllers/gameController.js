@@ -148,6 +148,7 @@ export async function buildLibraryPayload() {
       _id: String(g._id),
       sourceName: g.psnTitle || g.name,
       psnTitleNorm: g.psnTitleNorm || normalizeTitle(g.psnTitle || g.name),
+      sourceCover: g.imageUrl || '',
       hiddenFromLibrary: Boolean(g.hiddenFromLibrary),
       targetGameId: String(g.mappedTo._id),
       targetName: g.mappedTo.name,
@@ -355,7 +356,7 @@ export async function reorderGames(req, res) {
 
 export async function mapGameToExisting(req, res) {
   try {
-    const { sourceGameId, psnTitle, targetGameId } = req.body
+    const { sourceGameId, psnTitle, cover, hoursPlayed, targetGameId } = req.body
     if (!targetGameId || !mongoose.Types.ObjectId.isValid(targetGameId)) {
       return res.status(400).json({ error: 'Valid targetGameId is required' })
     }
@@ -369,14 +370,27 @@ export async function mapGameToExisting(req, res) {
       if (sourceGameId === targetGameId) {
         return res.status(400).json({ error: 'Cannot map a game to itself' })
       }
-      await Game.findByIdAndUpdate(sourceGameId, {
-        $set: { mappedTo: targetGame._id, ignoreFromPsnSync: false },
-      })
+      const sourceDoc = await Game.findById(sourceGameId)
+      if (!sourceDoc) {
+        return res.status(404).json({ error: 'Source game not found' })
+      }
+      sourceDoc.mappedTo = targetGame._id
+      sourceDoc.ignoreFromPsnSync = false
+      const uploadedCover = await resolveCloudinaryCover(
+        cover,
+        sourceDoc.imageUrl || '',
+        sourceDoc.imagePublicId || ''
+      )
+      if (uploadedCover && !sourceDoc.imageUrl) {
+        sourceDoc.imageUrl = uploadedCover.imageUrl
+        sourceDoc.imagePublicId = uploadedCover.imagePublicId
+      }
+      await sourceDoc.save()
     } else if (psnTitle && psnTitle.trim()) {
       const cleanTitle = psnTitle.trim()
       const norm = normalizeTitle(cleanTitle)
 
-      // Remove conflicting hidden ignore/split rules for this PSN title
+      // Remove conflicting split parent rule for this PSN title
       const existingSplit = await Game.findOne({
         psnTitleNorm: norm,
         hiddenFromLibrary: true,
@@ -394,26 +408,34 @@ export async function mapGameToExisting(req, res) {
       }
 
       const existingHidden = await Game.findOne({ psnTitleNorm: norm, hiddenFromLibrary: true })
-      if (existingHidden?.imagePublicId) {
-        await deleteImageFromCloudinary(existingHidden.imagePublicId)
+      const uploadedCover = await resolveCloudinaryCover(
+        cover,
+        existingHidden?.imageUrl || '',
+        existingHidden?.imagePublicId || ''
+      )
+
+      const updateFields = {
+        name: cleanTitle,
+        psnTitle: cleanTitle,
+        psnTitleNorm: norm,
+        section: targetGame.section,
+        hiddenFromLibrary: true,
+        mappedTo: targetGame._id,
+        ignoreFromPsnSync: false,
+        isDividedParent: false,
+      }
+      const parsedHours = parseHours(hoursPlayed, targetGame.section)
+      if (parsedHours !== undefined) {
+        updateFields.hoursPlayed = parsedHours
+      }
+      if (uploadedCover) {
+        updateFields.imageUrl = uploadedCover.imageUrl
+        updateFields.imagePublicId = uploadedCover.imagePublicId
       }
 
       await Game.findOneAndUpdate(
         { psnTitleNorm: norm, hiddenFromLibrary: true },
-        {
-          $set: {
-            name: cleanTitle,
-            psnTitle: cleanTitle,
-            psnTitleNorm: norm,
-            section: targetGame.section,
-            hiddenFromLibrary: true,
-            mappedTo: targetGame._id,
-            ignoreFromPsnSync: false,
-            isDividedParent: false,
-            imageUrl: '',
-            imagePublicId: '',
-          },
-        },
+        { $set: updateFields },
         { upsert: true, new: true }
       )
     } else {

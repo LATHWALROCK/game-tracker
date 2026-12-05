@@ -1,26 +1,39 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { allowsHours } from '../constants'
-import Select from './Select'
+import { THEMES, FALLBACK_THEME, allowsHours } from '../constants'
 import Cover from './Cover'
 import { useOverlayClose } from '../hooks/useOverlayClose'
+import { CheckIcon, ClockIcon, CloseIcon, PlusIcon } from './PsnIcons'
+
+function TrashMiniIcon({ size = 13 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </svg>
+  )
+}
 
 export default function GameModal({ isOpen, mode, sections, editData, presetSection, onClose, onSubmit }) {
-  const [section, setSection]         = useState('')
-  const [name, setName]               = useState('')
-  const [imageFile, setImageFile]     = useState(null)
-  const [previewUrl, setPreviewUrl]   = useState('')
-  const [removeImage, setRemoveImage] = useState(false)
-  const [hoursPlayed, setHours]       = useState('')
+  const [section, setSection]           = useState('')
+  const [name, setName]                 = useState('')
+  const [imageFile, setImageFile]       = useState(null)
+  const [previewUrl, setPreviewUrl]     = useState('')
+  const [removeImage, setRemoveImage]   = useState(false)
+  const [hoursPlayed, setHours]         = useState('')
   const [isDraggingOver, setIsDraggingOver] = useState(false)
-  const [errors, setErrors]           = useState({})
-  const [submitting, setSubmitting]   = useState(false)
+  const [errors, setErrors]             = useState({})
+  const [submitting, setSubmitting]     = useState(false)
 
   const fileInputRef = useRef(null)
+  const nameInputRef = useRef(null)
   const overlayProps = useOverlayClose(onClose)
 
   useEffect(() => {
     if (!isOpen) return
     setSubmitting(false)
+    setIsDraggingOver(false)
     if (mode === 'edit' && editData) {
       setSection(editData.sectionKey || '')
       setName(editData.game.name || '')
@@ -42,7 +55,15 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
     setErrors({})
   }, [isOpen, mode, editData, sections, presetSection])
 
-  // Clean up object URLs to avoid memory leaks
+  useEffect(() => {
+    if (!isOpen) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isOpen, onClose])
+
   useEffect(() => {
     return () => {
       if (previewUrl && previewUrl.startsWith('blob:')) {
@@ -54,11 +75,16 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
   if (!isOpen) return null
 
   const showHours = allowsHours(section)
+  const activeTheme = THEMES[section] || FALLBACK_THEME
 
   const sectionOptions = sections
     ? Object.entries(sections)
         .filter(([key, sec]) => !key.startsWith('_') && sec?.games)
-        .map(([key, sec]) => ({ value: key, label: `${sec.icon} ${sec.label}` }))
+        .map(([key, sec]) => ({
+          key,
+          label: sec.label || key,
+          theme: THEMES[key] || FALLBACK_THEME,
+        }))
     : []
 
   const applySelectedFile = (file) => {
@@ -90,7 +116,8 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
     applySelectedFile(e.dataTransfer.files?.[0])
   }
 
-  const handleClearImage = () => {
+  const handleClearImage = (e) => {
+    e.stopPropagation()
     if (previewUrl && previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(previewUrl)
     }
@@ -102,7 +129,7 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
 
   const validate = () => {
     const e = {}
-    if (!name.trim()) e.name = 'Game name is required'
+    if (!name.trim()) e.name = 'Game title is required'
     return e
   }
 
@@ -111,6 +138,7 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
     const errs = validate()
     if (Object.keys(errs).length > 0) {
       setErrors(errs)
+      nameInputRef.current?.focus()
       return
     }
     setSubmitting(true)
@@ -129,132 +157,194 @@ export default function GameModal({ isOpen, mode, sections, editData, presetSect
 
   return (
     <div className="modal-overlay" {...overlayProps}>
-      <div className="modal modal--form">
-        <div className="modal-header">
-          <h2 className="modal-title">{mode === 'edit' ? 'Edit Game' : 'Add Game'}</h2>
-          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+      <div
+        className="modal modal--game-studio"
+        style={{
+          '--gm-color': activeTheme.color,
+          '--gm-border': activeTheme.border,
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'edit' ? 'Edit Game' : 'Add Game'}
+      >
+        <input
+          ref={fileInputRef}
+          id="gm-image"
+          type="file"
+          accept="image/*"
+          className="cover-file-input-hidden"
+          onChange={handleFileChange}
+        />
+
+        {/* Atmospheric Stage Header */}
+        <div
+          className={`gm-stage ${isDraggingOver ? 'is-dragging' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true) }}
+          onDragLeave={() => setIsDraggingOver(false)}
+          onDrop={handleDrop}
+        >
+          {previewUrl && (
+            <img
+              className="gm-stage-bg"
+              src={previewUrl}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+            />
+          )}
+          <div className="gm-stage-scrim" aria-hidden="true" />
+          <span className="gm-stage-title">
+            {mode === 'edit' ? 'Edit Game' : 'Add Game'}
+          </span>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <span className="form-label">Section</span>
-            <Select
-              value={section}
-              options={sectionOptions}
-              onChange={setSection}
-              label="Section"
-              align="left"
-            />
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="gm-name">Game Name</label>
-            <input
-              id="gm-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. The Witcher 3"
-            />
-            {errors.name && <span className="form-error">{errors.name}</span>}
-          </div>
-
-          {/* Cover image file upload */}
-          <div className="form-group">
-            <label htmlFor="gm-image">Cover Image <span className="form-optional">optional</span></label>
-            <input
-              ref={fileInputRef}
-              id="gm-image"
-              type="file"
-              accept="image/*"
-              className="cover-file-input-hidden"
-              onChange={handleFileChange}
-            />
-
-            {previewUrl ? (
-              <div
-                className={`cover-upload-field ${isDraggingOver ? 'cover-upload-field--drag' : ''}`}
-                onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true) }}
-                onDragLeave={() => setIsDraggingOver(false)}
-                onDrop={handleDrop}
-              >
-                <div className="cover-preview cover-preview--lg">
-                  <Cover
-                    src={previewUrl}
-                    alt={name || 'Cover preview'}
-                    className="cover-preview-img"
-                    placeholderClassName="cover-preview-placeholder"
-                  />
-                </div>
-
-                <div className="cover-upload-details">
-                  <span className="cover-upload-filename" title={imageFile ? imageFile.name : 'Current cover image'}>
-                    {imageFile ? imageFile.name : 'Cover image selected'}
-                  </span>
-                  {imageFile && (
-                    <span className="cover-upload-size">
-                      {(imageFile.size / 1024) >= 1024
-                        ? `${(imageFile.size / (1024 * 1024)).toFixed(1)} MB`
-                        : `${Math.max(1, Math.round(imageFile.size / 1024))} KB`}
-                    </span>
-                  )}
-
-                  <div className="cover-upload-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-tiny"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      Replace Image
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-tiny cover-remove-btn"
-                      onClick={handleClearImage}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
+        {/* Centered Overlapping Cover Picker */}
+        <form className="gm-main" onSubmit={handleSubmit} noValidate>
+          <div
+            className="gm-cover-wrap"
+            onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true) }}
+            onDragLeave={() => setIsDraggingOver(false)}
+            onDrop={handleDrop}
+          >
+            <div className={`gm-cover-box ${isDraggingOver ? 'is-dragging' : ''}`}>
               <button
                 type="button"
-                className={`cover-dropzone ${isDraggingOver ? 'cover-dropzone--drag' : ''}`}
+                className="gm-cover-trigger"
                 onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true) }}
-                onDragLeave={() => setIsDraggingOver(false)}
-                onDrop={handleDrop}
+                aria-label={previewUrl ? 'Replace cover art' : 'Upload cover art'}
+                title={previewUrl ? 'Tap or drop image to replace' : 'Tap or drop image to upload'}
               >
-                <span className="cover-dropzone-icon" aria-hidden="true">🖼️</span>
-                <span className="cover-dropzone-title">Click to upload or drag &amp; drop</span>
-                <span className="cover-dropzone-sub">PNG, JPG, or WebP</span>
+                <Cover
+                  src={previewUrl}
+                  alt={name.trim() || 'Game Title'}
+                  className="gm-cover-img"
+                  placeholderClassName="gm-cover-placeholder"
+                />
               </button>
-            )}
+
+              {previewUrl && (
+                <button
+                  type="button"
+                  className="gm-cover-remove"
+                  onClick={handleClearImage}
+                  aria-label="Remove cover art"
+                  title="Remove cover art"
+                >
+                  <TrashMiniIcon size={13} />
+                </button>
+              )}
+            </div>
             {errors.image && <span className="form-error">{errors.image}</span>}
           </div>
 
-          {showHours && (
-            <div className="form-group">
-              <label htmlFor="gm-hours">Hours Played <span className="form-optional">optional</span></label>
+          {/* Game Title */}
+          <div className="gm-field">
+            <label htmlFor="gm-name" className="gm-label">Title</label>
+            <div className="gm-input-wrap">
               <input
-                id="gm-hours"
-                type="number"
-                min="0"
-                step="any"
-                value={hoursPlayed}
-                onChange={(e) => setHours(e.target.value)}
-                placeholder="e.g. 42"
+                ref={nameInputRef}
+                id="gm-name"
+                type="text"
+                className={`gm-input ${errors.name ? 'is-error' : ''}`}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  if (errors.name && e.target.value.trim()) {
+                    setErrors((prev) => {
+                      const next = { ...prev }
+                      delete next.name
+                      return next
+                    })
+                  }
+                }}
+                placeholder="e.g. Elden Ring"
+                autoFocus={mode === 'add'}
               />
+              {name && (
+                <button
+                  type="button"
+                  className="gm-input-clear"
+                  onClick={() => {
+                    setName('')
+                    nameInputRef.current?.focus()
+                  }}
+                  aria-label="Clear title"
+                >
+                  <CloseIcon size={12} />
+                </button>
+              )}
+            </div>
+            {errors.name && <span className="form-error">{errors.name}</span>}
+          </div>
+
+          {/* Shelf Selector (Colored Status Dots) */}
+          <div className="gm-field">
+            <span className="gm-label">Shelf</span>
+            <div className="gm-shelf-grid" role="radiogroup" aria-label="Library Shelf">
+              {sectionOptions.map((opt) => {
+                const selected = opt.key === section
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`gm-shelf-pill ${selected ? 'is-active' : ''}`}
+                    style={{
+                      '--pill-color': opt.theme.color,
+                      '--pill-bg': opt.theme.border,
+                    }}
+                    onClick={() => setSection(opt.key)}
+                  >
+                    <span
+                      className="gm-shelf-dot"
+                      style={{
+                        backgroundColor: opt.theme.color,
+                        boxShadow: selected ? `0 0 8px ${opt.theme.color}` : 'none',
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className="gm-shelf-label">{opt.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Time Played */}
+          {showHours && (
+            <div className="gm-field">
+              <label htmlFor="gm-hours" className="gm-label">
+                Time Played <span className="form-optional">optional</span>
+              </label>
+              <div className="gm-hours-input-box">
+                <span className="gm-hours-icon" aria-hidden="true">
+                  <ClockIcon size={14} />
+                </span>
+                <input
+                  id="gm-hours"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  className="gm-input gm-input--hours"
+                  value={hoursPlayed}
+                  onChange={(e) => setHours(e.target.value)}
+                  placeholder="0"
+                />
+                <span className="gm-hours-unit">hrs</span>
+              </div>
             </div>
           )}
 
-          <div className="modal-footer">
+          {/* Footer */}
+          <div className="gm-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={submitting}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Saving…' : mode === 'edit' ? 'Save Changes' : 'Add Game'}
+            <button type="submit" className="btn btn-primary gm-submit-btn" disabled={submitting}>
+              {mode === 'edit' ? <CheckIcon size={14} /> : <PlusIcon size={14} />}
+              <span>{submitting ? 'Saving…' : mode === 'edit' ? 'Save Changes' : 'Add Game'}</span>
             </button>
           </div>
         </form>

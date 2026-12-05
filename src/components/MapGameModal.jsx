@@ -2,14 +2,15 @@ import React, { useState, useEffect, useMemo } from 'react'
 import Cover from './Cover'
 import GamePickerDropdown from './GamePickerDropdown'
 import { useOverlayClose } from '../hooks/useOverlayClose'
+import { ArrowRightIcon, CloseIcon, LinkIcon } from './PsnIcons'
 
 /**
- * Modal for mapping a detected PlayStation game to another game already present in the library.
+ * Inline workspace for mapping a detected PlayStation title to an existing library game.
  */
-export default function MapGameModal({ isOpen, sourceGame, library, onClose, onSaveMap }) {
+export function MapGameWorkspace({ sourceGame, library, onCancel, onSaveMap }) {
   const [targetGame, setTargetGame] = useState(null)
   const [error, setError] = useState('')
-  const overlayProps = useOverlayClose(onClose)
+  const [saving, setSaving] = useState(false)
 
   const existingLibraryGames = useMemo(() => {
     if (!library) return []
@@ -26,7 +27,7 @@ export default function MapGameModal({ isOpen, sourceGame, library, onClose, onS
             hoursPlayed: g.hoursPlayed || 0,
             sectionKey,
             sectionLabel: sec.label || sectionKey,
-            sectionIcon: sec.icon || '🎮',
+            sectionIcon: sec.icon || '',
             idx,
           })
         }
@@ -36,81 +37,153 @@ export default function MapGameModal({ isOpen, sourceGame, library, onClose, onS
   }, [library])
 
   useEffect(() => {
-    if (isOpen) {
-      setTargetGame(null)
-      setError('')
-    }
-  }, [isOpen, sourceGame])
+    setTargetGame(null)
+    setError('')
+    setSaving(false)
+  }, [sourceGame])
 
-  if (!isOpen || !sourceGame) return null
+  if (!sourceGame) return null
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     if (!targetGame?._id) {
       setError('Please select an existing game from your library.')
       return
     }
-    onSaveMap(sourceGame.name, targetGame._id)
-    onClose()
+    setSaving(true)
+    try {
+      await onSaveMap(sourceGame.name, targetGame._id, {
+        cover: sourceGame.cover || '',
+        hoursPlayed: sourceGame.hoursPlayed,
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
-    <div className="modal-overlay" {...overlayProps}>
-      <div className="modal modal--map-game">
-        <div className="modal-header">
-          <div>
-            <h2 className="modal-title">
-              <span aria-hidden="true">🔗</span> Map to Existing Game
-            </h2>
-            <p className="modal-subtitle">
-              Link <strong>"{sourceGame.name}"</strong> to a game already in your library so PlayStation sync updates that game instead of creating a duplicate.
-            </p>
-          </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
-        </div>
+    <form className="psn-subview" onSubmit={handleSubmit}>
+      <div className="psn-subview-scroll">
+        <p className="psn-subview-lead">
+          Redirect future sync updates for <strong>{sourceGame.name}</strong> directly into an existing game in your library instead of creating a duplicate entry.
+        </p>
 
-        <div className="map-source-preview">
-          <Cover
-            src={sourceGame.cover}
-            alt={sourceGame.name}
-            className="psn-thumb"
-            placeholderClassName="psn-thumb-placeholder"
-          />
-          <div className="map-source-info">
-            <span className="map-source-label">PlayStation Title</span>
-            <span className="map-source-title">{sourceGame.name}</span>
-            {sourceGame.hoursPlayed > 0 && (
-              <span className="map-source-hours">⏱ {sourceGame.hoursPlayed}h on PSN</span>
+        {/* Visual Link Bridge */}
+        <div className="psn-map-bridge">
+          <div className="psn-map-endpoint">
+            <Cover
+              src={sourceGame.cover}
+              alt={sourceGame.name}
+              className="psn-hub-mini-img"
+              placeholderClassName="psn-hub-mini-placeholder"
+            />
+            <div className="psn-map-endpoint-meta">
+              <span className="psn-map-endpoint-kicker">PSN Title</span>
+              <span className="psn-map-endpoint-title">{sourceGame.name}</span>
+              {sourceGame.hoursPlayed > 0 && (
+                <span className="psn-map-endpoint-sub">{sourceGame.hoursPlayed}h on PSN</span>
+              )}
+            </div>
+          </div>
+
+          <div className="psn-map-connector" aria-hidden="true">
+            <ArrowRightIcon size={16} />
+          </div>
+
+          <div className={`psn-map-endpoint ${targetGame ? 'psn-map-endpoint--linked' : 'psn-map-endpoint--empty'}`}>
+            {targetGame ? (
+              <>
+                <Cover
+                  src={targetGame.cover}
+                  alt={targetGame.name}
+                  className="psn-hub-mini-img"
+                  placeholderClassName="psn-hub-mini-placeholder"
+                />
+                <div className="psn-map-endpoint-meta">
+                  <span className="psn-map-endpoint-kicker">Library Target</span>
+                  <span className="psn-map-endpoint-title">{targetGame.name}</span>
+                  <span className="psn-map-endpoint-sub">
+                    {targetGame.sectionIcon ? `${targetGame.sectionIcon} ` : ''}{targetGame.sectionLabel}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="psn-map-endpoint-meta">
+                <span className="psn-map-endpoint-kicker">Library Target</span>
+                <span className="psn-map-endpoint-placeholder">Select a game below…</span>
+              </div>
             )}
           </div>
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <span className="form-label">Map to Library Game</span>
-            <GamePickerDropdown
-              selectedId={targetGame?._id}
-              selectedName={targetGame?.name}
-              libraryGames={existingLibraryGames}
-              onSelect={(g) => {
-                setTargetGame(g)
-                setError('')
-              }}
-              error={error}
-            />
-            {error && <span className="form-error">{error}</span>}
-          </div>
-
-          <div className="modal-footer">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={existingLibraryGames.length === 0}>
-              Save Mapping
-            </button>
-          </div>
-        </form>
+        <div className="form-group psn-map-picker-group">
+          <span className="form-label">Select Library Game</span>
+          <GamePickerDropdown
+            selectedId={targetGame?._id}
+            selectedName={targetGame?.name}
+            libraryGames={existingLibraryGames}
+            onSelect={(g) => {
+              setTargetGame(g)
+              setError('')
+            }}
+            error={error}
+            placeholder="Search your library…"
+          />
+          {error && <span className="form-error">{error}</span>}
+        </div>
       </div>
+
+      <footer className="psn-drawer-footer">
+        <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="btn btn-psn"
+          disabled={existingLibraryGames.length === 0 || saving}
+        >
+          <LinkIcon size={14} />
+          <span>{saving ? 'Saving…' : 'Save Mapping'}</span>
+        </button>
+      </footer>
+    </form>
+  )
+}
+
+export default function MapGameModal({ isOpen, sourceGame, library, onClose, onSaveMap }) {
+  const overlayProps = useOverlayClose(onClose)
+
+  if (!isOpen || !sourceGame) return null
+
+  return (
+    <div className="psn-drawer-backdrop" {...overlayProps}>
+      <aside className="psn-drawer psn-drawer--sub" role="dialog" aria-modal="true" aria-label="Map Title">
+        <header className="psn-drawer-header">
+          <div className="psn-drawer-title-group">
+            <span className="psn-drawer-emblem psn-drawer-emblem--accent" aria-hidden="true">
+              <LinkIcon size={16} />
+            </span>
+            <div>
+              <h2 className="psn-drawer-title">Map PSN Title</h2>
+              <p className="psn-drawer-subtitle">Link to an existing library entry</p>
+            </div>
+          </div>
+          <button type="button" className="psn-drawer-close" onClick={onClose} aria-label="Close">
+            <CloseIcon size={16} />
+          </button>
+        </header>
+        <div className="psn-drawer-body">
+          <MapGameWorkspace
+            sourceGame={sourceGame}
+            library={library}
+            onCancel={onClose}
+            onSaveMap={async (psnTitle, targetId) => {
+              await onSaveMap(psnTitle, targetId)
+              onClose()
+            }}
+          />
+        </div>
+      </aside>
     </div>
   )
 }

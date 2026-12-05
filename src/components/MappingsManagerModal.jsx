@@ -1,19 +1,28 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { allowsHours } from '../constants'
 import Cover from './Cover'
+import PlayStationLogo from './PlayStationLogo'
 import { useOverlayClose } from '../hooks/useOverlayClose'
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CloseIcon,
+  EyeOffIcon,
+  LinkIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  SlidersIcon,
+  SplitIcon,
+} from './PsnIcons'
 
-export default function MappingsManagerModal({ isOpen, library, rules, onClose, onRemoveRule }) {
+/**
+ * Reusable Rules Inspector body used both inside the standalone Rules Drawer
+ * and inline inside the PlayStation Sync Hub.
+ */
+export function RulesWorkspace({ library, rules, onRemoveRule }) {
   const [activeTab, setActiveTab] = useState('all') // 'all' | 'mappings' | 'splits' | 'ignored'
   const [search, setSearch] = useState('')
-  const overlayProps = useOverlayClose(onClose)
-
-  useEffect(() => {
-    if (isOpen) {
-      setActiveTab('all')
-      setSearch('')
-    }
-  }, [isOpen])
+  const [removingKey, setRemovingKey] = useState(null)
 
   const effectiveRules = rules || library?._psn_rules || { ignored: [], splits: [], mappings: [] }
   const { ignored = [], splits = [], mappings = [] } = effectiveRules
@@ -24,7 +33,7 @@ export default function MappingsManagerModal({ isOpen, library, rules, onClose, 
     if (!library) return map
     for (const [k, sec] of Object.entries(library)) {
       if (!k.startsWith('_') && sec) {
-        map[k] = { label: sec.label || k, icon: sec.icon || '🎮' }
+        map[k] = { label: sec.label || k, icon: sec.icon || '' }
       }
     }
     return map
@@ -64,250 +73,342 @@ export default function MappingsManagerModal({ isOpen, library, rules, onClose, 
 
   const visibleCount = filteredMappings.length + filteredSplits.length + filteredIgnored.length
 
-  if (!isOpen) return null
+  const toggleCategory = (cat) => {
+    setActiveTab((prev) => (prev === cat ? 'all' : cat))
+  }
+
+  const handleRemove = async (id, ruleType) => {
+    const key = `${ruleType}-${id}`
+    setRemovingKey(key)
+    try {
+      await onRemoveRule(id, ruleType)
+    } finally {
+      setRemovingKey(null)
+    }
+  }
 
   return (
-    <div className="modal-overlay" {...overlayProps}>
-      <div className="modal modal--mappings-manager">
-        <div className="modal-header">
-          <div>
-            <h2 className="modal-title">⚙️ PlayStation Rules, Mappings & Ignored Games</h2>
-            <p className="modal-subtitle">
-              Inspect and manage every game ignored from PS Sync, mapped to another game, or divided from a parent collection.
-            </p>
+    <div className="psn-hub-rules">
+      {/* Interactive 3-tile overview Bento */}
+      <div className="psn-rules-bento" role="tablist" aria-label="Filter rules by type">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'mappings'}
+          className={`psn-bento-card psn-bento-card--map ${activeTab === 'mappings' ? 'is-active' : ''}`}
+          onClick={() => toggleCategory('mappings')}
+        >
+          <span className="psn-bento-icon"><LinkIcon size={15} /></span>
+          <span className="psn-bento-val">{mappings.length}</span>
+          <span className="psn-bento-label">Mapped</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'splits'}
+          className={`psn-bento-card psn-bento-card--split ${activeTab === 'splits' ? 'is-active' : ''}`}
+          onClick={() => toggleCategory('splits')}
+        >
+          <span className="psn-bento-icon"><SplitIcon size={15} /></span>
+          <span className="psn-bento-val">{splits.length}</span>
+          <span className="psn-bento-label">Divided</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'ignored'}
+          className={`psn-bento-card psn-bento-card--ignore ${activeTab === 'ignored' ? 'is-active' : ''}`}
+          onClick={() => toggleCategory('ignored')}
+        >
+          <span className="psn-bento-icon"><EyeOffIcon size={15} /></span>
+          <span className="psn-bento-val">{ignored.length}</span>
+          <span className="psn-bento-label">Ignored</span>
+        </button>
+      </div>
+
+      {/* Filter & Search Bar */}
+      {totalRules > 0 && (
+        <div className="psn-hub-search-bar">
+          <div className="psn-hub-search-wrap">
+            <span className="psn-hub-search-icon"><SearchIcon size={14} /></span>
+            <input
+              type="text"
+              className="psn-hub-search-input"
+              placeholder="Search mapped, divided, or ignored titles…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button
+                type="button"
+                className="psn-hub-search-clear"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+              >
+                <CloseIcon size={12} />
+              </button>
+            )}
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+          {activeTab !== 'all' && (
+            <button
+              type="button"
+              className="psn-hub-chip-reset"
+              onClick={() => setActiveTab('all')}
+            >
+              Show All ({totalRules})
+            </button>
+          )}
         </div>
+      )}
 
-        {/* Summary Filter Tabs + Search */}
-        {totalRules > 0 && (
-          <div className="rules-toolbar">
-            <div className="psn-filter-tabs" role="tablist">
-              <button
-                type="button"
-                className={`psn-tab ${activeTab === 'all' ? 'psn-tab--active' : ''}`}
-                onClick={() => setActiveTab('all')}
-              >
-                <span>All</span>
-                <span className="psn-tab-badge">{totalRules}</span>
-              </button>
-              <button
-                type="button"
-                className={`psn-tab ${activeTab === 'ignored' ? 'psn-tab--active' : ''}`}
-                onClick={() => setActiveTab('ignored')}
-              >
-                <span>🚫 Ignored</span>
-                <span className="psn-tab-badge">{ignored.length}</span>
-              </button>
-              <button
-                type="button"
-                className={`psn-tab ${activeTab === 'mappings' ? 'psn-tab--active' : ''}`}
-                onClick={() => setActiveTab('mappings')}
-              >
-                <span>🔗 Mapped</span>
-                <span className="psn-tab-badge">{mappings.length}</span>
-              </button>
-              <button
-                type="button"
-                className={`psn-tab ${activeTab === 'splits' ? 'psn-tab--active' : ''}`}
-                onClick={() => setActiveTab('splits')}
-              >
-                <span>✂️ Divided</span>
-                <span className="psn-tab-badge">{splits.length}</span>
-              </button>
-            </div>
-
-            <div className="psn-search-box" style={{ minWidth: '180px' }}>
-              <span className="psn-search-icon" aria-hidden="true">🔍</span>
-              <input
-                type="text"
-                className="psn-search-input"
-                placeholder="Filter rules or games…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search && (
-                <button
-                  type="button"
-                  className="psn-search-clear"
-                  onClick={() => setSearch('')}
-                  aria-label="Clear search"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
+      {/* Feed */}
+      <div className="psn-hub-scroll">
         {totalRules === 0 ? (
-          <div className="psn-empty-state" style={{ padding: '2rem 1rem' }}>
-            <span className="psn-empty-icon" aria-hidden="true">📋</span>
-            <p className="psn-empty-title">No Custom Rules Yet</p>
-            <p className="psn-empty-text">
-              When running PlayStation Sync, use <strong>🔗 Map to Game</strong>, <strong>✂️ Split Collection</strong>, or <strong>🚫 Ignore</strong> to save rules here.
+          <div className="psn-hub-empty">
+            <div className="psn-hub-empty-orb">
+              <SlidersIcon size={22} />
+            </div>
+            <p className="psn-hub-empty-title">No custom rules yet</p>
+            <p className="psn-hub-empty-desc">
+              Rules let you link PSN editions to existing library entries, split multi-game collections, or mute titles you do not track.
             </p>
           </div>
         ) : visibleCount === 0 ? (
-          <div className="psn-empty-state" style={{ padding: '2rem 1rem' }}>
-            <span className="psn-empty-icon" aria-hidden="true">🔍</span>
-            <p className="psn-empty-title">No matching rules</p>
-            <p className="psn-empty-text">Try clearing your search filter or switching tabs.</p>
+          <div className="psn-hub-empty">
+            <div className="psn-hub-empty-orb">
+              <SearchIcon size={20} />
+            </div>
+            <p className="psn-hub-empty-title">No matching rules</p>
+            <p className="psn-hub-empty-desc">Try clearing your search or showing all rule categories.</p>
+            <button
+              type="button"
+              className="btn btn-tiny btn-ghost"
+              onClick={() => {
+                setSearch('')
+                setActiveTab('all')
+              }}
+            >
+              Reset Filters
+            </button>
           </div>
         ) : (
-          <div className="mappings-list">
-            {/* Mapped Games (mappedTo) */}
+          <div className="psn-rules-stream">
+            {/* MAPPED BRIDGES */}
             {filteredMappings.map((item) => {
-              const sec = sectionMeta[item.targetSection] || { label: item.targetSection, icon: '🎮' }
+              const sec = sectionMeta[item.targetSection] || { label: item.targetSection, icon: '' }
+              const busy = removingKey === `map-${item._id}`
               return (
-                <div key={`map-${item._id}`} className="mapping-card">
-                  <div className="mapping-card-main">
-                    <div className="mapping-card-header">
-                      <span className="mapping-badge mapping-badge--map">🔗 Mapped Game</span>
-                      <span className="mapping-title">{item.sourceName}</span>
-                      <span className="mapping-meta-note">
-                        {item.hiddenFromLibrary ? 'PSN Title Alias' : 'Library Game'}
-                      </span>
+                <article key={`map-${item._id}`} className="psn-rule-node psn-rule-node--map">
+                  <div className="psn-rule-node-top">
+                    <span className="psn-rule-kind psn-rule-kind--map">
+                      <LinkIcon size={12} />
+                      Mapped Alias
+                    </span>
+                    <button
+                      type="button"
+                      className="psn-rule-action"
+                      onClick={() => handleRemove(item._id, 'map')}
+                      disabled={busy}
+                      title="Remove mapping"
+                    >
+                      {busy ? 'Removing…' : 'Unlink'}
+                    </button>
+                  </div>
+
+                  <div className="psn-rule-bridge">
+                    <div className="psn-rule-source-pill">
+                      <Cover
+                        src={item.sourceCover}
+                        alt={item.sourceName}
+                        className="psn-hub-mini-img"
+                        placeholderClassName="psn-hub-mini-placeholder"
+                      />
+                      <div className="psn-rule-target-meta">
+                        <span className="psn-rule-source-kicker">PSN</span>
+                        <span className="psn-rule-source-name">{item.sourceName}</span>
+                      </div>
                     </div>
 
-                    <div className="mapping-target-preview">
+                    <span className="psn-rule-bridge-arrow" aria-hidden="true">
+                      <ArrowRightIcon size={14} />
+                    </span>
+
+                    <div className="psn-rule-target-box">
                       <Cover
                         src={item.targetCover}
                         alt={item.targetName}
-                        className="mapping-mini-thumb"
-                        placeholderClassName="mapping-mini-thumb-placeholder"
+                        className="psn-hub-mini-img"
+                        placeholderClassName="psn-hub-mini-placeholder"
                       />
-                      <div className="mapping-target-info">
-                        <span className="mapping-target-name">{item.targetName}</span>
-                        <span className="mapping-target-sec">
-                          {sec.icon} {sec.label}
+                      <div className="psn-rule-target-meta">
+                        <span className="psn-rule-target-name">{item.targetName}</span>
+                        <span className="psn-rule-target-sub">
+                          {sec.icon ? `${sec.icon} ` : ''}{sec.label}
                         </span>
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-tiny btn-danger"
-                    onClick={() => onRemoveRule(item._id, 'map')}
-                    title="Remove this game mapping"
-                  >
-                    Unmap
-                  </button>
-                </div>
+                </article>
               )
             })}
 
-            {/* Divided Collections (parent -> children) */}
-            {filteredSplits.map((item) => (
-              <div key={`split-${item._id}`} className="mapping-card">
-                <div className="mapping-card-main">
-                  <div className="mapping-card-header">
-                    <span className="mapping-badge mapping-badge--split">✂️ Divided Parent</span>
-                    {item.totalHours > 0 && (
-                      <span className="mapping-meta-note">⏱ {item.totalHours}h total on PSN</span>
-                    )}
+            {/* DIVIDED TREE NODES */}
+            {filteredSplits.map((item) => {
+              const busy = removingKey === `split-${item._id}`
+              return (
+                <article key={`split-${item._id}`} className="psn-rule-node psn-rule-node--split">
+                  <div className="psn-rule-node-top">
+                    <span className="psn-rule-kind psn-rule-kind--split">
+                      <SplitIcon size={12} />
+                      Divided Collection
+                    </span>
+                    <button
+                      type="button"
+                      className="psn-rule-action"
+                      onClick={() => handleRemove(item._id, 'split')}
+                      disabled={busy}
+                      title="Remove division rule"
+                    >
+                      {busy ? 'Removing…' : 'Dissolve'}
+                    </button>
                   </div>
 
-                  <div className="mapping-target-preview" style={{ marginTop: '0.2rem' }}>
+                  <div className="psn-rule-parent-row">
                     <Cover
                       src={item.cover}
                       alt={item.originalTitle}
-                      className="mapping-mini-thumb"
-                      placeholderClassName="mapping-mini-thumb-placeholder"
+                      className="psn-hub-mini-img"
+                      placeholderClassName="psn-hub-mini-placeholder"
                     />
-                    <div className="mapping-target-info">
-                      <span className="mapping-target-name">{item.originalTitle}</span>
+                    <div className="psn-rule-target-meta">
+                      <span className="psn-rule-target-name">{item.originalTitle}</span>
+                      <span className="psn-rule-target-sub">
+                        {item.totalHours > 0 ? `${item.totalHours}h recorded on PSN • ` : ''}
+                        {item.games?.length || 0} linked {item.games?.length === 1 ? 'title' : 'titles'}
+                      </span>
                     </div>
                   </div>
 
                   {Array.isArray(item.games) && item.games.length > 0 && (
-                    <div className="mapping-subgames">
-                      <span className="mapping-sub-label">
-                        Divided into {item.games.length} {item.games.length === 1 ? 'game' : 'games'}:
-                      </span>
-                      <div className="mapping-children-grid">
-                        {item.games.map((g, i) => {
-                          const sec = sectionMeta[g.sectionKey] || { label: g.sectionKey, icon: '🎮' }
-                          return (
-                            <div key={g.gameId || i} className="mapping-child-chip">
-                              <Cover
-                                src={g.cover}
-                                alt={g.name}
-                                className="mapping-mini-thumb"
-                                placeholderClassName="mapping-mini-thumb-placeholder"
-                              />
-                              <div className="mapping-child-info">
-                                <span className="mapping-child-name">{g.name}</span>
-                                <span className="mapping-child-meta">
-                                  {sec.icon} {sec.label}
-                                  {(!g.sectionKey || allowsHours(g.sectionKey)) && g.hours != null ? ` • ${g.hours}h` : ''}
-                                </span>
-                              </div>
+                    <div className="psn-rule-branches">
+                      {item.games.map((g, i) => {
+                        const sec = sectionMeta[g.sectionKey] || { label: g.sectionKey, icon: '' }
+                        return (
+                          <div key={g.gameId || i} className="psn-rule-branch-chip">
+                            <Cover
+                              src={g.cover}
+                              alt={g.name}
+                              className="psn-hub-mini-img"
+                              placeholderClassName="psn-hub-mini-placeholder"
+                            />
+                            <div className="psn-rule-branch-info">
+                              <span className="psn-rule-branch-name">{g.name}</span>
+                              <span className="psn-rule-branch-meta">
+                                {sec.icon ? `${sec.icon} ` : ''}{sec.label}
+                                {(!g.sectionKey || allowsHours(g.sectionKey)) && g.hours != null ? ` • ${g.hours}h` : ''}
+                              </span>
                             </div>
-                          )
-                        })}
-                      </div>
+                          </div>
+                        )
+                      })}
                     </div>
                   )}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-tiny btn-danger"
-                  onClick={() => onRemoveRule(item._id, 'split')}
-                  title="Remove parent division rule"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
+                </article>
+              )
+            })}
 
-            {/* Ignored Games (ignoreFromPsnSync) */}
+            {/* IGNORED ARCHIVE */}
             {filteredIgnored.map((item) => {
-              const sec = sectionMeta[item.section] || { label: item.section, icon: '🎮' }
+              const sec = sectionMeta[item.section] || { label: item.section, icon: '' }
+              const busy = removingKey === `ignore-${item._id}`
               return (
-                <div key={`ignore-${item._id}`} className="mapping-card">
-                  <div className="mapping-card-main">
-                    <div className="mapping-card-header">
-                      <span className="mapping-badge mapping-badge--ignore">🚫 Ignored from PS Sync</span>
-                    </div>
-
-                    <div className="mapping-target-preview" style={{ marginTop: '0.2rem' }}>
-                      <Cover
-                        src={item.cover}
-                        alt={item.psnTitle || item.name}
-                        className="mapping-mini-thumb"
-                        placeholderClassName="mapping-mini-thumb-placeholder"
-                      />
-                      <div className="mapping-target-info">
-                        <span className="mapping-target-name">{item.psnTitle || item.name}</span>
-                        <span className="mapping-target-sec">
-                          {item.hiddenFromLibrary
-                            ? 'PSN-only title (hidden from library)'
-                            : `In Library • ${sec.icon} ${sec.label}${allowsHours(item.section) && item.hoursPlayed != null ? ` • ⏱ ${item.hoursPlayed}h` : ''}`}
+                <article key={`ignore-${item._id}`} className="psn-rule-node psn-rule-node--ignore">
+                  <div className="psn-rule-ignore-row">
+                    <Cover
+                      src={item.cover}
+                      alt={item.psnTitle || item.name}
+                      className="psn-hub-mini-img"
+                      placeholderClassName="psn-hub-mini-placeholder"
+                    />
+                    <div className="psn-rule-target-meta">
+                      <div className="psn-rule-ignore-head">
+                        <span className="psn-rule-target-name">{item.psnTitle || item.name}</span>
+                        <span className="psn-rule-kind psn-rule-kind--ignore">
+                          <EyeOffIcon size={11} />
+                          Ignored
                         </span>
                       </div>
+                      <span className="psn-rule-target-sub">
+                        {item.hiddenFromLibrary
+                          ? 'Excluded from sync & library'
+                          : `In library (${sec.icon ? `${sec.icon} ` : ''}${sec.label})${allowsHours(item.section) && item.hoursPlayed != null ? ` • ${item.hoursPlayed}h` : ''}`}
+                      </span>
                     </div>
+                    <button
+                      type="button"
+                      className="psn-rule-action psn-rule-action--restore"
+                      onClick={() => handleRemove(item._id, 'ignore')}
+                      disabled={busy}
+                      title="Stop ignoring this title during sync"
+                    >
+                      <RotateCcwIcon size={12} />
+                      <span>{busy ? 'Restoring…' : 'Restore'}</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-tiny btn-danger"
-                    onClick={() => onRemoveRule(item._id, 'ignore')}
-                    title="Stop ignoring this game during PS Sync"
-                  >
-                    Restore
-                  </button>
-                </div>
+                </article>
               )
             })}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
 
-        <div className="modal-footer">
+export default function MappingsManagerModal({ isOpen, library, rules, onClose, onRemoveRule }) {
+  const overlayProps = useOverlayClose(onClose)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isOpen, onClose])
+
+  if (!isOpen) return null
+
+  return (
+    <div className="psn-drawer-backdrop" {...overlayProps}>
+      <aside className="psn-drawer psn-drawer--rules" role="dialog" aria-modal="true" aria-label="PlayStation Rules">
+        <header className="psn-drawer-header">
+          <div className="psn-drawer-title-group">
+            <span className="psn-drawer-emblem" aria-hidden="true">
+              <PlayStationLogo size={18} color="#ffffff" />
+            </span>
+            <div>
+              <h2 className="psn-drawer-title">PlayStation Rules</h2>
+              <p className="psn-drawer-subtitle">Aliases, collection splits &amp; muted titles</p>
+            </div>
+          </div>
+          <button type="button" className="psn-drawer-close" onClick={onClose} aria-label="Close rules drawer">
+            <CloseIcon size={16} />
+          </button>
+        </header>
+
+        <div className="psn-drawer-body">
+          <RulesWorkspace library={library} rules={rules} onRemoveRule={onRemoveRule} />
+        </div>
+
+        <footer className="psn-drawer-footer psn-drawer-footer--end">
           <button type="button" className="btn btn-primary" onClick={onClose}>
             Done
           </button>
-        </div>
-      </div>
+        </footer>
+      </aside>
     </div>
   )
 }

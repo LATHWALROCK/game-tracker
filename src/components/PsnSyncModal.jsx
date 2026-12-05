@@ -2,11 +2,26 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { allowsHours } from '../constants'
 import Cover from './Cover'
 import PlayStationLogo from './PlayStationLogo'
-import SplitGameModal from './SplitGameModal'
-import MapGameModal from './MapGameModal'
-import MappingsManagerModal from './MappingsManagerModal'
+import { SplitGameWorkspace } from './SplitGameModal'
+import { MapGameWorkspace } from './MapGameModal'
+import { RulesWorkspace } from './MappingsManagerModal'
 import { generatePsnDiff } from '../utils/psnDiff'
 import { useOverlayClose } from '../hooks/useOverlayClose'
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  ClockIcon,
+  CloseIcon,
+  ExternalLinkIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LinkIcon,
+  RefreshIcon,
+  SearchIcon,
+  SlidersIcon,
+  SplitIcon,
+} from './PsnIcons'
 
 export default function PsnSyncModal({
   isOpen,
@@ -19,16 +34,14 @@ export default function PsnSyncModal({
   onRemoveRule,
 }) {
   const [step, setStep] = useState('input') // 'input' | 'loading' | 'review'
+  const [subView, setSubView] = useState(null) // null | { type: 'map', sourceGame } | { type: 'split', bundleGame } | { type: 'rules' }
   const [session, setSession] = useState({ checking: true, loggedIn: false, onlineId: null })
   const [npsso, setNpsso] = useState('')
+  const [showToken, setShowToken] = useState(false)
   const [error, setError] = useState(null)
   const [changes, setChanges] = useState([])
   const [rawPsnGames, setRawPsnGames] = useState([])
-
-  // Sub-modals for splitting, mapping, and managing rules
-  const [splitModal, setSplitModal] = useState({ open: false, bundleGame: null })
-  const [mapModal, setMapModal] = useState({ open: false, sourceGame: null })
-  const [mappingsModalOpen, setMappingsModalOpen] = useState(false)
+  const [applying, setApplying] = useState(false)
 
   // Review Filters & Tabs
   const [activeTab, setActiveTab] = useState('changes') // 'changes' | 'new' | 'update' | 'uptodate' | 'all'
@@ -38,10 +51,10 @@ export default function PsnSyncModal({
 
   const overlayProps = useOverlayClose(onClose)
 
-  // Check persistent session on modal open & sync mappings
+  // Check persistent session on modal open
   const checkSession = useCallback(async () => {
     try {
-      setSession(prev => ({ ...prev, checking: true }))
+      setSession((prev) => ({ ...prev, checking: true }))
       const res = await fetch('/api/psn')
       const data = await res.json()
       if (data.loggedIn) {
@@ -58,16 +71,37 @@ export default function PsnSyncModal({
     if (isOpen) {
       setError(null)
       setStep('input')
+      setSubView(null)
       setActiveTab('changes')
       setSearchQuery('')
       setOnlyHours(false)
       setOnlySelected(false)
+      setShowToken(false)
+      setApplying(false)
       checkSession()
     }
   }, [isOpen, checkSession])
 
+  // Escape pops sub-view first, then closes drawer
+  useEffect(() => {
+    if (!isOpen) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (subView) {
+          e.stopPropagation()
+          setSubView(null)
+        } else {
+          onClose()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isOpen, subView, onClose])
+
   const handleFetch = async () => {
     setError(null)
+    setSubView(null)
     setStep('loading')
 
     try {
@@ -77,8 +111,8 @@ export default function PsnSyncModal({
         body: JSON.stringify({
           action: 'sync',
           limit: 1000,
-          npsso: npsso.trim() ? npsso.trim() : undefined
-        })
+          npsso: npsso.trim() ? npsso.trim() : undefined,
+        }),
       })
 
       const data = await res.json()
@@ -92,7 +126,7 @@ export default function PsnSyncModal({
       const diff = generatePsnDiff(library, games)
       setChanges(diff.changes)
       if (data.onlineId) {
-        setSession(prev => ({ ...prev, loggedIn: true, onlineId: data.onlineId }))
+        setSession((prev) => ({ ...prev, loggedIn: true, onlineId: data.onlineId }))
       }
       setStep('review')
     } catch (err) {
@@ -101,7 +135,6 @@ export default function PsnSyncModal({
     }
   }
 
-  // Handle explicit login
   const handleLogin = async (e) => {
     if (e) e.preventDefault()
     if (!npsso.trim()) {
@@ -118,8 +151,8 @@ export default function PsnSyncModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'login',
-          npsso: npsso.trim()
-        })
+          npsso: npsso.trim(),
+        }),
       })
 
       const data = await res.json()
@@ -136,13 +169,12 @@ export default function PsnSyncModal({
     }
   }
 
-  // Handle explicit logout
   const handleLogout = async () => {
     try {
       await fetch('/api/psn', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'logout' })
+        body: JSON.stringify({ action: 'logout' }),
       })
       setSession({ checking: false, loggedIn: false, onlineId: null })
       setChanges([])
@@ -159,19 +191,20 @@ export default function PsnSyncModal({
     }
   }
 
-  // Handle saving a split collection (persists parent relationship in MongoDB)
   const handleSaveSplit = async (payload) => {
     const res = await onSaveSplit(payload)
     recomputeWithLibrary(res?.library)
+    setSubView(null)
   }
 
-  // Handle mapping a PSN title to an existing game in the library (persists mappedTo in MongoDB)
-  const handleSaveMap = async (psnTitle, targetGameId) => {
-    const res = await onSaveMap({ psnTitle, targetGameId })
+  const handleSaveMap = async (psnTitle, targetGameId, extra = {}) => {
+    const cover = extra.cover ?? subView?.sourceGame?.cover ?? ''
+    const hoursPlayed = extra.hoursPlayed ?? subView?.sourceGame?.hoursPlayed
+    const res = await onSaveMap({ psnTitle, targetGameId, cover, hoursPlayed })
     recomputeWithLibrary(res?.library)
+    setSubView(null)
   }
 
-  // Handle ignoring a game so it never shows again (sets ignoreFromPsnSync + uploads cover in MongoDB)
   const handleIgnoreGame = async (item) => {
     const cover = item.cover || item.originalPsnGame?.cover || ''
     const payload = item.gameId
@@ -181,15 +214,14 @@ export default function PsnSyncModal({
     recomputeWithLibrary(res?.library)
   }
 
-  // Handle deleting a mapping / split / ignore rule in MongoDB
   const handleRemoveRule = async (id, ruleType) => {
     const res = await onRemoveRule(id, ruleType)
     recomputeWithLibrary(res?.library)
   }
 
   const toggleChange = (id) => {
-    setChanges(prev =>
-      prev.map(c => {
+    setChanges((prev) =>
+      prev.map((c) => {
         if (c.id === id) {
           if (c.type === 'UP_TO_DATE') return c
           return { ...c, selected: !c.selected }
@@ -200,55 +232,55 @@ export default function PsnSyncModal({
   }
 
   const handleSectionChange = (id, newSection) => {
-    setChanges(prev =>
-      prev.map(c => (c.id === id ? { ...c, targetSection: newSection } : c))
+    setChanges((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, targetSection: newSection } : c))
     )
   }
 
   const handleBatchSetSection = (newSection) => {
-    setChanges(prev =>
-      prev.map(c => (c.type === 'ADD_GAME' ? { ...c, targetSection: newSection } : c))
+    setChanges((prev) =>
+      prev.map((c) => (c.type === 'ADD_GAME' ? { ...c, targetSection: newSection } : c))
     )
   }
 
   const selectVisible = (selected) => {
     const visibleIds = new Set(
-      filteredChanges.filter(c => c.type !== 'UP_TO_DATE').map(c => c.id)
+      filteredChanges.filter((c) => c.type !== 'UP_TO_DATE').map((c) => c.id)
     )
-    setChanges(prev =>
-      prev.map(c => (visibleIds.has(c.id) ? { ...c, selected } : c))
+    setChanges((prev) =>
+      prev.map((c) => (visibleIds.has(c.id) ? { ...c, selected } : c))
     )
   }
 
-  // Reactive counts
-  const newCount = useMemo(() => changes.filter(c => c.type === 'ADD_GAME').length, [changes])
-  const updateCount = useMemo(() => changes.filter(c => c.type === 'UPDATE_HOURS').length, [changes])
-  const upToDateCount = useMemo(() => changes.filter(c => c.type === 'UP_TO_DATE').length, [changes])
+  // Counts
+  const newCount = useMemo(() => changes.filter((c) => c.type === 'ADD_GAME').length, [changes])
+  const updateCount = useMemo(() => changes.filter((c) => c.type === 'UPDATE_HOURS').length, [changes])
+  const upToDateCount = useMemo(() => changes.filter((c) => c.type === 'UP_TO_DATE').length, [changes])
   const changesCount = newCount + updateCount
   const allCount = changes.length
-  const selectedCount = useMemo(() => changes.filter(c => c.selected && c.type !== 'UP_TO_DATE').length, [changes])
+  const selectedCount = useMemo(
+    () => changes.filter((c) => c.selected && c.type !== 'UP_TO_DATE').length,
+    [changes]
+  )
+
   const rules = library?._psn_rules || { ignored: [], splits: [], mappings: [] }
   const mappingsCount =
     (rules.ignored?.length || 0) +
     (rules.splits?.length || 0) +
     (rules.mappings?.length || 0)
 
-  // Filtered list
   const filteredChanges = useMemo(() => {
-    return changes.filter(item => {
-      // 1. Tab filter
+    return changes.filter((item) => {
       if (activeTab === 'changes' && item.type === 'UP_TO_DATE') return false
       if (activeTab === 'new' && item.type !== 'ADD_GAME') return false
       if (activeTab === 'update' && item.type !== 'UPDATE_HOURS') return false
       if (activeTab === 'uptodate' && item.type !== 'UP_TO_DATE') return false
 
-      // 2. Search query filter
       const name = (item.name || item.gameName || '').toLowerCase()
       if (searchQuery.trim() && !name.includes(searchQuery.toLowerCase().trim())) {
         return false
       }
 
-      // 3. Playtime filter chip
       const itemSection = item.type === 'ADD_GAME'
         ? item.targetSection
         : (item.targetSection || item.sectionKey)
@@ -259,7 +291,6 @@ export default function PsnSyncModal({
         : (item.newHours != null ? item.newHours : (item.hoursPlayed || 0))
       if (onlyHours && hours <= 0) return false
 
-      // 4. Selection filter chip
       if (onlySelected && !item.selected) return false
 
       return true
@@ -274,293 +305,444 @@ export default function PsnSyncModal({
 
   const handleCommit = async (e) => {
     if (e) e.preventDefault()
-    const approved = changes.filter(c => c.selected && c.type !== 'UP_TO_DATE')
-    await onApplyPsn(approved)
-    onClose()
+    const approved = changes.filter((c) => c.selected && c.type !== 'UP_TO_DATE')
+    setApplying(true)
+    try {
+      await onApplyPsn(approved)
+      onClose()
+    } finally {
+      setApplying(false)
+    }
   }
 
-  // Hook rules: unconditional return is at the bottom
   if (!isOpen) return null
 
+  const isWideDrawer = !subView && step === 'review'
+
+  const headerMeta = (() => {
+    if (subView?.type === 'map') {
+      return {
+        title: 'Map Title to Library',
+        subtitle: 'Redirect future sync updates to an existing entry',
+        icon: <LinkIcon size={16} />,
+      }
+    }
+    if (subView?.type === 'split') {
+      return {
+        title: 'Divide Collection',
+        subtitle: 'Distribute bundle playtime across individual titles',
+        icon: <SplitIcon size={16} />,
+      }
+    }
+    if (subView?.type === 'rules') {
+      return {
+        title: 'PlayStation Rules',
+        subtitle: 'Aliases, divided collections & muted titles',
+        icon: <SlidersIcon size={16} />,
+      }
+    }
+    return {
+      title: 'PlayStation Sync',
+      subtitle:
+        step === 'review'
+          ? `${changesCount} pending ${changesCount === 1 ? 'change' : 'changes'} • ${upToDateCount} in sync`
+          : session.loggedIn
+          ? `Connected as ${session.onlineId}`
+          : 'Connect your account to pull playtime & wishlist',
+      icon: <PlayStationLogo size={18} color="#ffffff" />,
+    }
+  })()
+
   return (
-    <div className="modal-overlay" {...overlayProps}>
-      <div className={`modal modal--psn-sync ${step === 'review' ? 'modal--psn-sync-wide' : ''}`}>
-        {/* Header */}
-        <div className={`modal-header ${step === 'review' ? 'psn-modal-header--review' : ''}`}>
-          <div className="psn-header-titles">
-            <h2 className="modal-title">
-              <PlayStationLogo size={22} className="psn-badge-icon" color="#0070d1" />
-              PlayStation Network
-            </h2>
-            <p className="modal-subtitle">
-              {step === 'review'
-                ? 'Review detected games and playtime before saving to your library.'
-                : session.loggedIn
-                ? `Connected as ${session.onlineId}. Session is persistent and auto-refreshed.`
-                : 'Sign in to PlayStation to enable 1-click persistent library sync.'}
-            </p>
-          </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-
-        {/* STEP 1: INPUT / CONNECTED ACCOUNT VIEW */}
-        {step === 'input' && (
-          <div className="psn-step-input">
-            {error && (
-              <div className="psn-error-banner">
-                <span>⚠️</span>
-                <div>{error}</div>
-              </div>
-            )}
-
-            {/* IF USER IS ALREADY CONNECTED (PERSISTENT LOGIN) */}
-            {session.loggedIn && !session.checking ? (
-              <div className="psn-connected-card">
-                <div className="psn-user-row">
-                  <div className="psn-user-identity">
-                    <div className="psn-avatar-circle" aria-hidden="true">
-                      <PlayStationLogo size={22} color="#ffffff" />
-                    </div>
-                    <div className="psn-user-details">
-                      <span className="psn-user-name">{session.onlineId}</span>
-                      <span className="psn-user-sub">PlayStation Network Account</span>
-                    </div>
-                  </div>
-                  <div className="psn-connected-badge">
-                    <span className="psn-connected-dot" aria-hidden="true" />
-                    <span>Session Active</span>
-                  </div>
-                </div>
-
-                <p className="psn-connected-desc">
-                  Your PlayStation credentials are saved. You can fetch your latest played games and hours in 1 click anytime.
-                </p>
-
-                <div className="psn-connected-actions">
-                  <button
-                    type="button"
-                    className="btn btn-ghost psn-disconnect-btn"
-                    onClick={handleLogout}
-                    title="Disconnect this PlayStation account"
-                  >
-                    Disconnect Account
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-psn psn-sync-cta"
-                    onClick={() => handleFetch()}
-                  >
-                    <PlayStationLogo size={16} />
-                    <span>Sync PlayStation Games →</span>
-                  </button>
-                </div>
-              </div>
+    <div className="psn-drawer-backdrop" {...overlayProps}>
+      <aside
+        className={`psn-drawer ${isWideDrawer ? 'psn-drawer--wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={headerMeta.title}
+      >
+        {/* Top Console Header */}
+        <header className="psn-drawer-header">
+          <div className="psn-drawer-title-group">
+            {subView ? (
+              <button
+                type="button"
+                className="psn-drawer-back"
+                onClick={() => setSubView(null)}
+                aria-label="Back to sync"
+                title="Back"
+              >
+                <ArrowLeftIcon size={16} />
+              </button>
             ) : (
-              /* IF USER NEEDS TO SIGN IN */
-              <div className="psn-login-flow">
-                <div className="psn-login-intro">
-                  <p>
-                    Connect your PlayStation account to sync recent titles and hours. Sign in once and your session will stay active like on PlayStation.com.
-                  </p>
-                </div>
-
-                {/* Step 1 & 2 helper links */}
-                <div className="psn-login-steps">
-                  <div className="psn-step-item">
-                    <span className="psn-step-num">1</span>
-                    <div className="psn-step-desc">
-                      <span>Sign in to Sony's official portal</span>
-                      <a
-                        href="https://www.playstation.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-tiny btn-ghost"
-                        style={{ marginTop: '0.35rem', alignSelf: 'flex-start' }}
-                      >
-                        Open PlayStation.com ↗
-                      </a>
-                    </div>
-                  </div>
-
-                  <div className="psn-step-item">
-                    <span className="psn-step-num">2</span>
-                    <div className="psn-step-desc">
-                      <span>Copy your 64-character session token</span>
-                      <a
-                        href="https://ca.account.sony.com/api/v1/ssocookie"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-tiny btn-ghost"
-                        style={{ marginTop: '0.35rem', alignSelf: 'flex-start' }}
-                      >
-                        Get Token from Sony ↗
-                      </a>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Step 3: Paste and persist */}
-                <div className="form-group" style={{ marginTop: '1rem' }}>
-                  <label htmlFor="psn-token">PlayStation Token (NPSSO)</label>
-                  <input
-                    id="psn-token"
-                    type="password"
-                    value={npsso}
-                    onChange={e => setNpsso(e.target.value)}
-                    placeholder="Paste your 64-character token here…"
-                    autoFocus
-                  />
-                  <span className="form-help">
-                    Your token is exchanged for a rolling session that automatically renews.
-                  </span>
-                </div>
-
-                <div className="modal-footer" style={{ marginTop: '1.25rem' }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={onClose}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-psn"
-                    onClick={handleLogin}
-                    disabled={!npsso.trim()}
-                  >
-                    <PlayStationLogo size={16} />
-                    <span>Sign In & Connect</span>
-                  </button>
-                </div>
-              </div>
+              <span className="psn-drawer-emblem" aria-hidden="true">
+                {headerMeta.icon}
+              </span>
             )}
+            <div className="psn-drawer-headings">
+              <h2 className="psn-drawer-title">{headerMeta.title}</h2>
+              <p className="psn-drawer-subtitle">{headerMeta.subtitle}</p>
+            </div>
+          </div>
+
+          <div className="psn-drawer-header-actions">
+            {!subView && step === 'review' && (
+              <>
+                <button
+                  type="button"
+                  className="psn-drawer-icon-btn"
+                  onClick={handleFetch}
+                  title="Rescan PlayStation Network"
+                  aria-label="Rescan PlayStation Network"
+                >
+                  <RefreshIcon size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="psn-drawer-rules-pill"
+                  onClick={() => setSubView({ type: 'rules' })}
+                  title="Manage PlayStation rules"
+                >
+                  <SlidersIcon size={13} />
+                  <span>Rules</span>
+                  {mappingsCount > 0 && <span className="psn-drawer-pill-count">{mappingsCount}</span>}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="psn-drawer-close"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <CloseIcon size={16} />
+            </button>
+          </div>
+        </header>
+
+        {/* INLINE SUB-VIEWS */}
+        {subView?.type === 'map' && (
+          <div className="psn-drawer-body">
+            <MapGameWorkspace
+              sourceGame={subView.sourceGame}
+              library={library}
+              onCancel={() => setSubView(null)}
+              onSaveMap={handleSaveMap}
+            />
           </div>
         )}
 
-        {/* STEP 2: LOADING */}
-        {step === 'loading' && (
-          <div className="psn-step-loading">
-            <div className="psn-spinner" aria-hidden="true" />
-            <p className="psn-loading-title">Connecting to PlayStation Network…</p>
-            <p className="psn-loading-sub">Fetching your full PlayStation game history and recorded hours…</p>
+        {subView?.type === 'split' && (
+          <div className="psn-drawer-body">
+            <SplitGameWorkspace
+              bundleGame={subView.bundleGame}
+              library={library}
+              onCancel={() => setSubView(null)}
+              onSaveSplit={handleSaveSplit}
+            />
           </div>
         )}
 
-        {/* STEP 3: REVIEW / STAGING */}
-        {step === 'review' && (
-          <div className="psn-step-review">
-            {/* Pinned Controls Zone */}
-            <div className="psn-review-controls">
-              <div className="psn-toolbar">
-                {/* Segmented Filter Tabs */}
-                <div className="psn-filter-tabs" role="tablist">
-                  <button
-                    type="button"
-                    className={`psn-tab ${activeTab === 'changes' ? 'psn-tab--active' : ''}`}
-                    onClick={() => setActiveTab('changes')}
-                    role="tab"
-                    aria-selected={activeTab === 'changes'}
-                  >
-                    <span>Changes</span>
-                    <span className="psn-tab-badge psn-tab-badge--changes">{changesCount}</span>
-                  </button>
+        {subView?.type === 'rules' && (
+          <>
+            <div className="psn-drawer-body">
+              <RulesWorkspace
+                library={library}
+                rules={rules}
+                onRemoveRule={handleRemoveRule}
+              />
+            </div>
+            <footer className="psn-drawer-footer psn-drawer-footer--end">
+              <button type="button" className="btn btn-primary" onClick={() => setSubView(null)}>
+                <ArrowLeftIcon size={14} />
+                <span>Back to Sync</span>
+              </button>
+            </footer>
+          </>
+        )}
 
-                  <button
-                    type="button"
-                    className={`psn-tab ${activeTab === 'new' ? 'psn-tab--active' : ''}`}
-                    onClick={() => setActiveTab('new')}
-                    role="tab"
-                    aria-selected={activeTab === 'new'}
-                  >
-                    <span>New</span>
-                    <span className="psn-tab-badge psn-tab-badge--new">{newCount}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`psn-tab ${activeTab === 'update' ? 'psn-tab--active' : ''}`}
-                    onClick={() => setActiveTab('update')}
-                    role="tab"
-                    aria-selected={activeTab === 'update'}
-                  >
-                    <span>Updates</span>
-                    <span className="psn-tab-badge psn-tab-badge--update">{updateCount}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`psn-tab ${activeTab === 'uptodate' ? 'psn-tab--active' : ''}`}
-                    onClick={() => setActiveTab('uptodate')}
-                    role="tab"
-                    aria-selected={activeTab === 'uptodate'}
-                  >
-                    <span>In Sync</span>
-                    <span className="psn-tab-badge psn-tab-badge--uptodate">{upToDateCount}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`psn-tab ${activeTab === 'all' ? 'psn-tab--active' : ''}`}
-                    onClick={() => setActiveTab('all')}
-                    role="tab"
-                    aria-selected={activeTab === 'all'}
-                  >
-                    <span>All</span>
-                    <span className="psn-tab-badge">{allCount}</span>
-                  </button>
+        {/* MAIN STEP 1: ACCOUNT / CONNECT */}
+        {!subView && step === 'input' && (
+          <div className="psn-drawer-body">
+            <div className="psn-hub-account-scroll">
+              {error && (
+                <div className="psn-hub-alert" role="alert">
+                  <span>{error}</span>
                 </div>
+              )}
 
-                {/* Search box */}
-                <div className="psn-search-box">
-                  <span className="psn-search-icon" aria-hidden="true">🔍</span>
+              {session.checking ? (
+                <div className="psn-hub-loading-inline">
+                  <div className="psn-radar-ring psn-radar-ring--sm" aria-hidden="true">
+                    <PlayStationLogo size={20} color="#60a5fa" />
+                  </div>
+                  <p className="psn-hub-loading-label">Checking PlayStation session…</p>
+                </div>
+              ) : session.loggedIn ? (
+                <div className="psn-account-view">
+                  {/* Profile Hero Card */}
+                  <div className="psn-profile-hero">
+                    <div className="psn-profile-top">
+                      <div className="psn-profile-id">
+                        <div className="psn-profile-avatar" aria-hidden="true">
+                          <PlayStationLogo size={24} color="#ffffff" />
+                        </div>
+                        <div>
+                          <div className="psn-profile-name">{session.onlineId}</div>
+                          <div className="psn-profile-status">
+                            <span className="psn-live-dot" aria-hidden="true" />
+                            <span>Session Active</span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="psn-signout-link"
+                        onClick={handleLogout}
+                      >
+                        Disconnect
+                      </button>
+                    </div>
+
+                    <p className="psn-profile-desc">
+                      Scan your played history, trophy playtime, and PlayStation Store wishlist into a staging feed before saving anything.
+                    </p>
+
+                    <button
+                      type="button"
+                      className="btn btn-psn psn-scan-cta"
+                      onClick={handleFetch}
+                    >
+                      <RefreshIcon size={16} />
+                      <span>Scan PlayStation Library</span>
+                      <ArrowRightIcon size={15} />
+                    </button>
+                  </div>
+
+                  {/* Active Rules Quick Strip */}
+                  <div className="psn-rules-snapshot">
+                    <div className="psn-rules-snapshot-head">
+                      <span className="psn-rules-snapshot-title">Active Sync Rules</span>
+                      <button
+                        type="button"
+                        className="psn-rules-snapshot-link"
+                        onClick={() => setSubView({ type: 'rules' })}
+                      >
+                        <span>Manage ({mappingsCount})</span>
+                        <ArrowRightIcon size={13} />
+                      </button>
+                    </div>
+                    <div className="psn-rules-snapshot-grid">
+                      <div className="psn-snap-stat">
+                        <span className="psn-snap-val">{rules.mappings?.length || 0}</span>
+                        <span className="psn-snap-lbl">Mapped</span>
+                      </div>
+                      <div className="psn-snap-stat">
+                        <span className="psn-snap-val">{rules.splits?.length || 0}</span>
+                        <span className="psn-snap-lbl">Divided</span>
+                      </div>
+                      <div className="psn-snap-stat">
+                        <span className="psn-snap-val">{rules.ignored?.length || 0}</span>
+                        <span className="psn-snap-lbl">Ignored</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <form className="psn-connect-flow" onSubmit={handleLogin}>
+                  <div className="psn-connect-timeline">
+                    <div className="psn-timeline-step">
+                      <span className="psn-timeline-num">01</span>
+                      <div className="psn-timeline-body">
+                        <p className="psn-timeline-title">Sign in to PlayStation</p>
+                        <p className="psn-timeline-sub">Authenticate in Sony&apos;s official browser portal first.</p>
+                        <a
+                          href="https://www.playstation.com"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="psn-timeline-link"
+                        >
+                          <span>Open PlayStation.com</span>
+                          <ExternalLinkIcon size={12} />
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="psn-timeline-step">
+                      <span className="psn-timeline-num">02</span>
+                      <div className="psn-timeline-body">
+                        <p className="psn-timeline-title">Copy your NPSSO session token</p>
+                        <p className="psn-timeline-sub">Copy the 64-character `npsso` value returned by Sony&apos;s cookie endpoint.</p>
+                        <a
+                          href="https://ca.account.sony.com/api/v1/ssocookie"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="psn-timeline-link"
+                        >
+                          <span>Get NPSSO Cookie</span>
+                          <ExternalLinkIcon size={12} />
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="psn-timeline-step">
+                      <span className="psn-timeline-num">03</span>
+                      <div className="psn-timeline-body">
+                        <label htmlFor="psn-token" className="psn-timeline-title">
+                          Paste token to connect
+                        </label>
+                        <div className="psn-token-input-wrap">
+                          <input
+                            id="psn-token"
+                            type={showToken ? 'text' : 'password'}
+                            value={npsso}
+                            onChange={(e) => setNpsso(e.target.value)}
+                            placeholder="Paste 64-character NPSSO token…"
+                            className="psn-token-input"
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            className="psn-token-toggle"
+                            onClick={() => setShowToken((s) => !s)}
+                            aria-label={showToken ? 'Hide token' : 'Show token'}
+                            title={showToken ? 'Hide token' : 'Show token'}
+                          >
+                            {showToken ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
+                          </button>
+                        </div>
+                        <div className="psn-token-meta">
+                          <span>Stored as an auto-refreshing session</span>
+                          <span>{npsso.trim().length} / 64</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="psn-connect-actions">
+                    <button type="button" className="btn btn-ghost" onClick={onClose}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn btn-psn" disabled={!npsso.trim()}>
+                      <PlayStationLogo size={16} />
+                      <span>Connect &amp; Scan</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* MAIN STEP 2: RADAR SCANNER */}
+        {!subView && step === 'loading' && (
+          <div className="psn-drawer-body psn-radar-stage">
+            <div className="psn-radar-orb" aria-hidden="true">
+              <span className="psn-radar-pulse psn-radar-pulse--1" />
+              <span className="psn-radar-pulse psn-radar-pulse--2" />
+              <div className="psn-radar-core">
+                <PlayStationLogo size={28} color="#ffffff" />
+              </div>
+            </div>
+            <p className="psn-radar-title">Scanning PlayStation Network…</p>
+            <p className="psn-radar-sub">Pulling played titles, recorded hours, and wishlist items</p>
+          </div>
+        )}
+
+        {/* MAIN STEP 3: STAGED DIFF FEED */}
+        {!subView && step === 'review' && (
+          <>
+            <div className="psn-feed-controls">
+              {/* Filter Segment Rail */}
+              <div className="psn-seg-rail" role="tablist" aria-label="Filter sync results">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'changes'}
+                  className={`psn-seg-tab ${activeTab === 'changes' ? 'is-active' : ''}`}
+                  onClick={() => setActiveTab('changes')}
+                >
+                  <span>Changes</span>
+                  <span className="psn-seg-count">{changesCount}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'new'}
+                  className={`psn-seg-tab ${activeTab === 'new' ? 'is-active' : ''}`}
+                  onClick={() => setActiveTab('new')}
+                >
+                  <span>New</span>
+                  <span className="psn-seg-count psn-seg-count--new">{newCount}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'update'}
+                  className={`psn-seg-tab ${activeTab === 'update' ? 'is-active' : ''}`}
+                  onClick={() => setActiveTab('update')}
+                >
+                  <span>Updates</span>
+                  <span className="psn-seg-count psn-seg-count--update">{updateCount}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'uptodate'}
+                  className={`psn-seg-tab ${activeTab === 'uptodate' ? 'is-active' : ''}`}
+                  onClick={() => setActiveTab('uptodate')}
+                >
+                  <span>Synced</span>
+                  <span className="psn-seg-count psn-seg-count--sync">{upToDateCount}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'all'}
+                  className={`psn-seg-tab ${activeTab === 'all' ? 'is-active' : ''}`}
+                  onClick={() => setActiveTab('all')}
+                >
+                  <span>All</span>
+                  <span className="psn-seg-count">{allCount}</span>
+                </button>
+              </div>
+
+              {/* Search + Chip Controls */}
+              <div className="psn-feed-toolbar">
+                <div className="psn-hub-search-wrap">
+                  <span className="psn-hub-search-icon"><SearchIcon size={14} /></span>
                   <input
                     type="text"
-                    placeholder="Search games…"
+                    placeholder="Filter detected titles…"
                     value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    className="psn-search-input"
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="psn-hub-search-input"
                   />
                   {searchQuery && (
                     <button
                       type="button"
-                      className="psn-search-clear"
+                      className="psn-hub-search-clear"
                       onClick={() => setSearchQuery('')}
                       aria-label="Clear search"
                     >
-                      ✕
+                      <CloseIcon size={12} />
                     </button>
                   )}
                 </div>
-              </div>
 
-              {/* Compact Sub-bar */}
-              <div className="psn-sub-bar">
-                <div className="psn-sub-info">
-                  <span className="psn-sub-count">
-                    <strong>{filteredChanges.length}</strong> {filteredChanges.length === 1 ? 'game' : 'games'}
-                    {activeTab !== 'uptodate' && selectedCount > 0 && (
-                      <span className="psn-selected-pill">
-                        <span className="psn-dot-sep" aria-hidden="true">•</span>
-                        <strong>{selectedCount}</strong> selected
-                      </span>
-                    )}
-                  </span>
-                </div>
-
-                <div className="psn-action-controls">
+                <div className="psn-feed-chips">
                   {activeTab !== 'uptodate' && (
-                    <div className="psn-btn-group">
+                    <div className="psn-chip-pair">
                       <button
                         type="button"
-                        className="btn btn-tiny btn-ghost"
+                        className="psn-chip-btn"
                         onClick={() => selectVisible(true)}
                       >
                         Select All
                       </button>
                       <button
                         type="button"
-                        className="btn btn-tiny btn-ghost"
+                        className="psn-chip-btn"
                         onClick={() => selectVisible(false)}
                       >
                         Clear
@@ -570,82 +752,72 @@ export default function PsnSyncModal({
 
                   <button
                     type="button"
-                    className={`psn-toggle-chip ${onlyHours ? 'psn-toggle-chip--active' : ''}`}
-                    onClick={() => setOnlyHours(prev => !prev)}
-                    title="Filter only games with playtime > 0 hours"
+                    className={`psn-filter-chip ${onlyHours ? 'is-active' : ''}`}
+                    onClick={() => setOnlyHours((p) => !p)}
                   >
-                    &gt;0h
+                    <ClockIcon size={12} />
+                    <span>&gt;0h</span>
                   </button>
 
                   {activeTab !== 'uptodate' && (
                     <button
                       type="button"
-                      className={`psn-toggle-chip ${onlySelected ? 'psn-toggle-chip--active' : ''}`}
-                      onClick={() => setOnlySelected(prev => !prev)}
-                      title="Filter only selected changes"
+                      className={`psn-filter-chip ${onlySelected ? 'is-active' : ''}`}
+                      onClick={() => setOnlySelected((p) => !p)}
                     >
-                      Selected
+                      <CheckIcon size={12} />
+                      <span>Selected</span>
                     </button>
                   )}
 
                   {newCount > 0 && activeTab !== 'update' && activeTab !== 'uptodate' && (
-                    <div className="psn-batch-section-wrap">
-                      <span className="psn-batch-label">Add new to</span>
+                    <label className="psn-batch-target">
+                      <span>New →</span>
                       <select
-                        className="psn-select psn-select--batch"
-                        onChange={e => {
+                        className="psn-inline-select"
+                        onChange={(e) => {
                           if (e.target.value) handleBatchSetSection(e.target.value)
                         }}
                         defaultValue=""
                       >
                         <option value="" disabled>Section…</option>
-                        {sectionsList.map(sec => (
+                        {sectionsList.map((sec) => (
                           <option key={sec.key} value={sec.key}>
                             {sec.icon} {sec.label}
                           </option>
                         ))}
                       </select>
-                    </div>
+                    </label>
                   )}
-
-                  <button
-                    type="button"
-                    className="btn btn-tiny btn-ghost psn-rules-btn"
-                    onClick={() => setMappingsModalOpen(true)}
-                    title="View and manage mapped games, split collections, and ignored titles"
-                  >
-                    ⚙️ Mappings ({mappingsCount})
-                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Single Scrollable Body */}
-            <div className="psn-scroll-body">
+            {/* Feed Stream */}
+            <div className="psn-hub-scroll psn-feed-scroll">
               {filteredChanges.length === 0 ? (
-                <div className="psn-empty-state">
-                  <span className="psn-empty-icon" aria-hidden="true">
-                    {activeTab === 'uptodate' ? '🎮' : changesCount === 0 ? '🎉' : '🔍'}
-                  </span>
-                  <p className="psn-empty-title">
+                <div className="psn-hub-empty">
+                  <div className="psn-hub-empty-orb">
+                    {activeTab === 'uptodate' ? <PlayStationLogo size={22} color="#60a5fa" /> : <CheckIcon size={20} />}
+                  </div>
+                  <p className="psn-hub-empty-title">
                     {activeTab === 'uptodate'
-                      ? 'No Up-to-Date Games'
+                      ? 'No synced titles here'
                       : changesCount === 0
-                      ? 'All Caught Up!'
-                      : 'No matching games found'}
+                      ? 'Library is up to date'
+                      : 'No matching games'}
                   </p>
-                  <p className="psn-empty-text">
+                  <p className="psn-hub-empty-desc">
                     {activeTab === 'uptodate'
-                      ? 'All detected games have playtime updates or need to be added to your library.'
+                      ? 'All detected titles currently have pending updates or additions.'
                       : changesCount === 0
-                      ? 'Your tracked library already matches your recent PlayStation playtime.'
-                      : 'Try adjusting your search or filter pills.'}
+                      ? 'Your library already reflects your latest PlayStation playtime and wishlist.'
+                      : 'Try clearing your search or toggling off active filter chips.'}
                   </p>
                   {(searchQuery || onlyHours || onlySelected || activeTab !== 'changes') && (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-tiny"
-                      style={{ marginTop: '0.75rem' }}
+                      className="btn btn-tiny btn-ghost"
                       onClick={() => {
                         setSearchQuery('')
                         setOnlyHours(false)
@@ -658,7 +830,7 @@ export default function PsnSyncModal({
                   )}
                 </div>
               ) : (
-                <div className="psn-rows-list">
+                <div className="psn-diff-list">
                   {filteredChanges.map((item) => {
                     const isUpToDate = item.type === 'UP_TO_DATE'
                     const isNew = item.type === 'ADD_GAME'
@@ -672,18 +844,18 @@ export default function PsnSyncModal({
                     return (
                       <div
                         key={item.id}
-                        className={`psn-row ${
+                        className={`psn-diff-card ${
                           isUpToDate
-                            ? 'psn-row--uptodate'
+                            ? 'is-synced'
                             : item.selected
-                            ? 'psn-row--selected'
+                            ? 'is-selected'
                             : ''
                         }`}
                         onClick={() => {
                           if (!isUpToDate) toggleChange(item.id)
                         }}
-                        role="button"
-                        tabIndex={0}
+                        role={isUpToDate ? undefined : 'button'}
+                        tabIndex={isUpToDate ? undefined : 0}
                         onKeyDown={(e) => {
                           if (!isUpToDate && (e.key === ' ' || e.key === 'Enter')) {
                             e.preventDefault()
@@ -691,97 +863,104 @@ export default function PsnSyncModal({
                           }
                         }}
                       >
-                        <div className="psn-row-main">
-                          {/* Checkbox / Synced Check */}
-                          {isUpToDate ? (
-                            <div className="psn-card-check psn-card-check--uptodate" title="In sync with library">
-                              ✓
-                            </div>
-                          ) : (
-                            <label className="psn-card-check" onClick={e => e.stopPropagation()}>
-                              <input
-                                type="checkbox"
-                                checked={item.selected}
-                                onChange={() => toggleChange(item.id)}
-                              />
-                            </label>
-                          )}
+                        <div className="psn-diff-card-main">
+                          {/* Tactile Check Pill */}
+                          <div
+                            className={`psn-diff-check ${
+                              isUpToDate
+                                ? 'is-synced'
+                                : item.selected
+                                ? 'is-checked'
+                                : ''
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {(isUpToDate || item.selected) && <CheckIcon size={12} />}
+                          </div>
 
                           {/* Cover */}
-                          <div className="psn-card-cover">
+                          <div className="psn-diff-cover">
                             <Cover
                               src={item.cover}
                               alt={titleName}
-                              className="psn-thumb"
-                              placeholderClassName="psn-thumb-placeholder"
+                              className="psn-hub-thumb-img"
+                              placeholderClassName="psn-hub-thumb-placeholder"
                             />
                           </div>
 
-                          {/* Title + Meta */}
-                          <div className="psn-row-info">
-                            <div className="psn-row-title-line">
-                              <span className="psn-card-title" title={titleName}>
-                                {titleName}
-                              </span>
+                          {/* Content */}
+                          <div className="psn-diff-content">
+                            <div className="psn-diff-title-row">
+                              <span className="psn-diff-title">{titleName}</span>
 
                               <span
-                                className={`psn-type-badge ${
+                                className={`psn-kind-pill ${
                                   isUpToDate
-                                    ? 'psn-type-badge--uptodate'
+                                    ? 'is-synced'
                                     : isNew
-                                    ? 'psn-type-badge--new'
-                                    : 'psn-type-badge--hours'
+                                    ? 'is-new'
+                                    : 'is-update'
                                 }`}
                               >
                                 {isUpToDate
-                                  ? 'In Sync'
+                                  ? 'Synced'
                                   : isNew
-                                  ? '+ New'
+                                  ? 'New'
                                   : trackHours
                                   ? 'Update'
                                   : 'Cover'}
                               </span>
 
                               {item.fromBundle && (
-                                <span className="psn-from-bundle-tag" title={`Divided from "${item.fromBundle}"`}>
-                                  ✂️ {item.fromBundle}
+                                <span className="psn-prov-pill psn-prov-pill--split" title={`Divided from "${item.fromBundle}"`}>
+                                  <SplitIcon size={11} />
+                                  <span>{item.fromBundle}</span>
                                 </span>
                               )}
 
                               {item.mappedFrom && (
-                                <span className="psn-from-bundle-tag psn-mapped-from-tag" title={`Mapped from PSN title "${item.mappedFrom}"`}>
-                                  🔗 {item.mappedFrom}
+                                <span className="psn-prov-pill psn-prov-pill--map" title={`Mapped from PSN title "${item.mappedFrom}"`}>
+                                  <LinkIcon size={11} />
+                                  <span>{item.mappedFrom}</span>
                                 </span>
                               )}
                             </div>
 
-                            <div className="psn-row-meta-line">
+                            <div className="psn-diff-meta-row">
                               {isUpToDate ? (
                                 <>
                                   {trackHours && (
-                                    <span className="psn-hours-synced">⏱ {item.hoursPlayed || 0}h</span>
+                                    <span className="psn-meta-hours is-synced">
+                                      <ClockIcon size={12} />
+                                      <span>{item.hoursPlayed || 0}h</span>
+                                    </span>
                                   )}
-                                  <span className="psn-section-tag">
-                                    {item.sectionIcon} {item.sectionLabel || item.sectionKey}
+                                  <span className="psn-meta-section">
+                                    {item.sectionIcon ? `${item.sectionIcon} ` : ''}{item.sectionLabel || item.sectionKey}
                                   </span>
                                 </>
                               ) : isNew ? (
                                 <>
-                                  <span className="psn-diff-hours">
-                                    {!trackHours
-                                      ? 'Playtime not tracked'
-                                      : item.hoursPlayed > 0
-                                      ? `⏱ ${item.hoursPlayed}h on PSN`
-                                      : '0h (unplayed)'}
+                                  <span className="psn-meta-hours">
+                                    <ClockIcon size={12} />
+                                    <span>
+                                      {!trackHours
+                                        ? 'No hours tracked'
+                                        : item.hoursPlayed > 0
+                                        ? `${item.hoursPlayed}h on PSN`
+                                        : 'Unplayed'}
+                                    </span>
                                   </span>
-                                  <div className="psn-section-picker" onClick={e => e.stopPropagation()}>
-                                    <span className="psn-picker-label">Section:</span>
+
+                                  <div className="psn-target-select-wrap" onClick={(e) => e.stopPropagation()}>
+                                    <span className="psn-target-label">Add to</span>
                                     <select
                                       value={item.targetSection}
-                                      onChange={e => handleSectionChange(item.id, e.target.value)}
-                                      className="psn-select"
+                                      onChange={(e) => handleSectionChange(item.id, e.target.value)}
+                                      className="psn-inline-select"
+                                      aria-label={`Target section for ${titleName}`}
                                     >
-                                      {sectionsList.map(sec => (
+                                      {sectionsList.map((sec) => (
                                         <option key={sec.key} value={sec.key}>
                                           {sec.icon} {sec.label}
                                         </option>
@@ -792,61 +971,68 @@ export default function PsnSyncModal({
                               ) : (
                                 <>
                                   {trackHours && item.newHours != null ? (
-                                    <div className="psn-diff-row">
+                                    <div className="psn-hours-delta-group">
                                       <span className="psn-hours-old">{item.currentHours}h</span>
-                                      <span className="psn-arrow" aria-hidden="true">→</span>
+                                      <ArrowRightIcon size={12} />
                                       <span className="psn-hours-new">{item.newHours}h</span>
                                       {item.diffHours > 0 && (
-                                        <span className="psn-diff-delta">+{item.diffHours}h</span>
+                                        <span className="psn-delta-badge is-pos">+{item.diffHours}h</span>
                                       )}
                                       {item.diffHours < 0 && (
-                                        <span className="psn-diff-delta psn-diff-delta--negative">{item.diffHours}h</span>
+                                        <span className="psn-delta-badge is-neg">{item.diffHours}h</span>
                                       )}
                                     </div>
                                   ) : (
-                                    <span className="psn-diff-hours">Playtime not tracked</span>
+                                    <span className="psn-meta-hours">Playtime not tracked</span>
                                   )}
                                   {item.updateCover && (
-                                    <span className="psn-cover-updated-tag">Art found</span>
+                                    <span className="psn-art-badge">New cover art</span>
                                   )}
                                 </>
                               )}
 
                               {trackHours && item.hasMultipleVersions && item.versions && item.versions.length > 1 && (
-                                <div className="psn-versions-inline">
-                                  <span className="psn-version-label">
-                                    {item.versions.map(v => {
-                                      const cat = v.category ? (v.category.includes('ps5') ? 'PS5' : v.category.includes('ps4') ? 'PS4' : 'PS') : 'PS'
-                                      return `${cat}: ${v.hours}h`
-                                    }).join(' • ')}
+                                <div className="psn-version-pill-row" onClick={(e) => e.stopPropagation()}>
+                                  <span className="psn-version-breakdown">
+                                    {item.versions
+                                      .map((v) => {
+                                        const cat = v.category
+                                          ? v.category.includes('ps5')
+                                            ? 'PS5'
+                                            : v.category.includes('ps4')
+                                            ? 'PS4'
+                                            : 'PS'
+                                          : 'PS'
+                                        return `${cat} ${v.hours}h`
+                                      })
+                                      .join(' • ')}
                                   </span>
                                   {item.sumHours && item.type === 'UPDATE_HOURS' && (
                                     <button
                                       type="button"
-                                      className="psn-combine-toggle"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
+                                      className="psn-version-toggle"
+                                      onClick={() => {
                                         const isCombined = item.newHours === item.sumHours
                                         const target = isCombined
-                                          ? Math.max(...item.versions.map(v => v.hours))
+                                          ? Math.max(...item.versions.map((v) => v.hours))
                                           : item.sumHours
-                                        setChanges(prev =>
-                                          prev.map(c =>
+                                        setChanges((prev) =>
+                                          prev.map((c) =>
                                             c.id === item.id
                                               ? {
                                                   ...c,
                                                   newHours: target,
-                                                  diffHours: Math.round((target - c.currentHours) * 10) / 10
+                                                  diffHours: Math.round((target - c.currentHours) * 10) / 10,
                                                 }
                                               : c
                                           )
                                         )
                                       }}
-                                      title="Toggle between highest single version and combined sum"
+                                      title="Switch between combined sum and highest single platform version"
                                     >
                                       {item.newHours === item.sumHours
-                                        ? `↺ Highest (${Math.max(...item.versions.map(v => v.hours))}h)`
-                                        : `+ Combine (${item.sumHours}h)`}
+                                        ? `Use ${Math.max(...item.versions.map((v) => v.hours))}h`
+                                        : `Combine ${item.sumHours}h`}
                                     </button>
                                   )}
                                 </div>
@@ -855,51 +1041,57 @@ export default function PsnSyncModal({
                           </div>
                         </div>
 
-                        {/* Right Action Cluster — single crisp row */}
-                        <div className="psn-row-actions" onClick={e => e.stopPropagation()}>
+                        {/* Action Rail */}
+                        <div className="psn-diff-actions" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
-                            className="btn btn-tiny btn-ghost psn-action-btn"
+                            className="psn-diff-action-btn"
                             onClick={() => {
-                              setMapModal({
-                                open: true,
-                                sourceGame: item.originalPsnGame || {
-                                  name: titleName,
-                                  hoursPlayed: hoursNum,
-                                  cover: item.cover || ''
-                                }
+                              const psnSrc = item.originalPsnGame
+                              setSubView({
+                                type: 'map',
+                                sourceGame: psnSrc
+                                  ? { ...psnSrc, cover: psnSrc.cover || item.cover || '' }
+                                  : {
+                                      name: titleName,
+                                      hoursPlayed: hoursNum,
+                                      cover: item.cover || '',
+                                    },
                               })
                             }}
-                            title="Map this PSN title to an existing game in your library"
+                            title="Map to an existing game in your library"
                           >
-                            🔗 Map
+                            <LinkIcon size={13} />
+                            <span>Map</span>
                           </button>
 
                           <button
                             type="button"
-                            className="btn btn-tiny btn-ghost psn-action-btn"
+                            className="psn-diff-action-btn"
                             onClick={() => {
-                              setSplitModal({
-                                open: true,
+                              setSubView({
+                                type: 'split',
                                 bundleGame: item.originalPsnGame || {
                                   name: item.fromBundle || titleName,
                                   hoursPlayed: item.originalPsnGame?.hoursPlayed || hoursNum,
-                                  cover: item.cover || ''
-                                }
+                                  cover: item.cover || '',
+                                },
                               })
                             }}
-                            title={item.fromBundle ? `Edit collection split for "${item.fromBundle}"` : 'Divide this collection into multiple separate games'}
+                            title={item.fromBundle ? `Edit split for "${item.fromBundle}"` : 'Divide collection into multiple titles'}
                           >
-                            ✂️ {item.fromBundle ? 'Edit Split' : 'Split'}
+                            <SplitIcon size={13} />
+                            <span>{item.fromBundle ? 'Edit Split' : 'Split'}</span>
                           </button>
 
                           <button
                             type="button"
-                            className="btn btn-tiny btn-ghost psn-action-btn psn-action-btn--ignore"
+                            className="psn-diff-action-btn psn-diff-action-btn--mute"
                             onClick={() => handleIgnoreGame(item)}
-                            title="Ignore this game from future PlayStation syncs"
+                            title="Ignore this title from future syncs"
                           >
-                            🚫 Ignore
+                            <EyeOffIcon size={13} />
+                            <span>Ignore</span>
                           </button>
                         </div>
                       </div>
@@ -909,63 +1101,41 @@ export default function PsnSyncModal({
               )}
             </div>
 
-            {/* Pinned Bottom Footer */}
-            <div className="modal-footer psn-review-footer">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setStep('input')}
-              >
-                ← Back
-              </button>
-              <div className="psn-footer-right">
+            {/* Glass Action Dock */}
+            <footer className="psn-drawer-footer psn-drawer-footer--dock">
+              <div className="psn-dock-left">
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  onClick={onClose}
+                  onClick={() => setStep('input')}
+                  disabled={applying}
                 >
-                  Discard
+                  <ArrowLeftIcon size={14} />
+                  <span>Account</span>
+                </button>
+                <span className="psn-dock-count">
+                  <strong>{selectedCount}</strong> of {changesCount} selected
+                </span>
+              </div>
+
+              <div className="psn-dock-right">
+                <button type="button" className="btn btn-ghost" onClick={onClose} disabled={applying}>
+                  Cancel
                 </button>
                 <button
                   type="button"
-                  className="btn btn-primary"
-                  disabled={selectedCount === 0}
+                  className="btn btn-psn"
+                  disabled={selectedCount === 0 || applying}
                   onClick={handleCommit}
                 >
-                  Approve & Save ({selectedCount})
+                  <CheckIcon size={14} />
+                  <span>{applying ? 'Applying…' : `Apply (${selectedCount})`}</span>
                 </button>
               </div>
-            </div>
-          </div>
+            </footer>
+          </>
         )}
-      </div>
-
-      {/* Map Game to Existing Sub-Modal */}
-      <MapGameModal
-        isOpen={mapModal.open}
-        sourceGame={mapModal.sourceGame}
-        library={library}
-        onClose={() => setMapModal({ open: false, sourceGame: null })}
-        onSaveMap={handleSaveMap}
-      />
-
-      {/* Split Game Collection Sub-Modal */}
-      <SplitGameModal
-        isOpen={splitModal.open}
-        bundleGame={splitModal.bundleGame}
-        library={library}
-        onClose={() => setSplitModal({ open: false, bundleGame: null })}
-        onSaveSplit={handleSaveSplit}
-      />
-
-      {/* Mappings & Rules Manager Sub-Modal */}
-      <MappingsManagerModal
-        isOpen={mappingsModalOpen}
-        library={library}
-        rules={rules}
-        onClose={() => setMappingsModalOpen(false)}
-        onRemoveRule={handleRemoveRule}
-      />
+      </aside>
     </div>
   )
 }
