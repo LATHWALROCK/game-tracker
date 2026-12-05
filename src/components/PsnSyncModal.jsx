@@ -89,7 +89,7 @@ export default function PsnSyncModal({
       if (e.key === 'Escape') {
         if (subView) {
           e.stopPropagation()
-          setSubView(null)
+          setSubView(subView.returnTo === 'rules' ? { type: 'rules' } : null)
         } else {
           onClose()
         }
@@ -191,18 +191,23 @@ export default function PsnSyncModal({
     }
   }
 
+  const closeSubView = () => {
+    setSubView((prev) => (prev?.returnTo === 'rules' ? { type: 'rules' } : null))
+  }
+
   const handleSaveSplit = async (payload) => {
     const res = await onSaveSplit(payload)
     recomputeWithLibrary(res?.library)
-    setSubView(null)
+    closeSubView()
   }
 
   const handleSaveMap = async (psnTitle, targetGameId, extra = {}) => {
     const cover = extra.cover ?? subView?.sourceGame?.cover ?? ''
     const hoursPlayed = extra.hoursPlayed ?? subView?.sourceGame?.hoursPlayed
-    const res = await onSaveMap({ psnTitle, targetGameId, cover, hoursPlayed })
+    const sourceGameId = extra.sourceGameId ?? subView?.sourceGame?.sourceGameId
+    const res = await onSaveMap({ psnTitle, sourceGameId, targetGameId, cover, hoursPlayed })
     recomputeWithLibrary(res?.library)
-    setSubView(null)
+    closeSubView()
   }
 
   const handleIgnoreGame = async (item) => {
@@ -368,8 +373,8 @@ export default function PsnSyncModal({
               <button
                 type="button"
                 className="psn-drawer-back"
-                onClick={() => setSubView(null)}
-                aria-label="Back to sync"
+                onClick={closeSubView}
+                aria-label={subView.returnTo === 'rules' ? 'Back to rules' : 'Back to sync'}
                 title="Back"
               >
                 <ArrowLeftIcon size={16} />
@@ -426,7 +431,7 @@ export default function PsnSyncModal({
             <MapGameWorkspace
               sourceGame={subView.sourceGame}
               library={library}
-              onCancel={() => setSubView(null)}
+              onCancel={closeSubView}
               onSaveMap={handleSaveMap}
             />
           </div>
@@ -437,7 +442,7 @@ export default function PsnSyncModal({
             <SplitGameWorkspace
               bundleGame={subView.bundleGame}
               library={library}
-              onCancel={() => setSubView(null)}
+              onCancel={closeSubView}
               onSaveSplit={handleSaveSplit}
             />
           </div>
@@ -450,6 +455,26 @@ export default function PsnSyncModal({
                 library={library}
                 rules={rules}
                 onRemoveRule={handleRemoveRule}
+                onEditMap={(item) => setSubView({
+                  type: 'map',
+                  returnTo: 'rules',
+                  sourceGame: {
+                    name: item.sourceName,
+                    cover: item.sourceCover || '',
+                    hoursPlayed: item.sourceHours,
+                    targetGameId: item.targetGameId,
+                    sourceGameId: item.hiddenFromLibrary ? undefined : item._id,
+                  },
+                })}
+                onEditSplit={(item) => setSubView({
+                  type: 'split',
+                  returnTo: 'rules',
+                  bundleGame: {
+                    name: item.originalTitle,
+                    cover: item.cover || '',
+                    hoursPlayed: item.totalHours || 0,
+                  },
+                })}
               />
             </div>
             <footer className="psn-drawer-footer psn-drawer-footer--end">

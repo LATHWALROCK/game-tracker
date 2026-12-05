@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react'
  *
  * options: [{ value, label }]
  */
-export default function Select({ value, options, onChange, label, align = 'right' }) {
+export default function Select({ value, options, onChange, label, align = 'right', mobileIcon = null, active = false }) {
   const [open, setOpen] = useState(false)
   const rootRef    = useRef(null)
   const triggerRef = useRef(null)
@@ -64,7 +64,7 @@ export default function Select({ value, options, onChange, label, align = 'right
       <button
         type="button"
         ref={triggerRef}
-        className={`sel-trigger${open ? ' sel-trigger--open' : ''}`}
+        className={`sel-trigger${open ? ' sel-trigger--open' : ''}${mobileIcon ? ' sel-trigger--icon-mobile' : ''}${active ? ' sel-trigger--active' : ''}`}
         onClick={() => setOpen(o => !o)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setOpen(true) }
@@ -72,7 +72,11 @@ export default function Select({ value, options, onChange, label, align = 'right
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={label}
+        title={current?.label}
       >
+        {mobileIcon && (
+          <span className="sel-mobile-icon" aria-hidden="true">{mobileIcon}</span>
+        )}
         <span className="sel-value">{current?.label}</span>
         <svg className="sel-chevron" viewBox="0 0 12 12" aria-hidden="true">
           <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor"

@@ -36,7 +36,7 @@ export default function GameCard({
           placeholderClassName="card-cover-placeholder"
         />
 
-        {/* Hours overlay — only while the section is sorted by hours played */}
+        {/* Hours overlay */}
         {hours != null && (
           <span className="card-hours-badge" aria-label={`${hours} hours played`}>
             {hours}<span className="card-hours-unit">h</span>

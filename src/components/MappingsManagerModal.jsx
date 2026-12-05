@@ -2,6 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { allowsHours } from '../constants'
 import Cover from './Cover'
 import PlayStationLogo from './PlayStationLogo'
+import { MapGameWorkspace } from './MapGameModal'
+import { SplitGameWorkspace } from './SplitGameModal'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 import {
   ArrowLeftIcon,
@@ -19,7 +21,7 @@ import {
  * Reusable Rules Inspector body used both inside the standalone Rules Drawer
  * and inline inside the PlayStation Sync Hub.
  */
-export function RulesWorkspace({ library, rules, onRemoveRule }) {
+export function RulesWorkspace({ library, rules, onRemoveRule, onEditMap, onEditSplit }) {
   const [activeTab, setActiveTab] = useState('all') // 'all' | 'mappings' | 'splits' | 'ignored'
   const [search, setSearch] = useState('')
   const [removingKey, setRemovingKey] = useState(null)
@@ -206,15 +208,28 @@ export function RulesWorkspace({ library, rules, onRemoveRule }) {
                       <LinkIcon size={12} />
                       Mapped Alias
                     </span>
-                    <button
-                      type="button"
-                      className="psn-rule-action"
-                      onClick={() => handleRemove(item._id, 'map')}
-                      disabled={busy}
-                      title="Remove mapping"
-                    >
-                      {busy ? 'Removing…' : 'Unlink'}
-                    </button>
+                    <div className="psn-rule-node-actions">
+                      {onEditMap && (
+                        <button
+                          type="button"
+                          className="psn-rule-action psn-rule-action--edit"
+                          onClick={() => onEditMap(item)}
+                          disabled={busy}
+                          title="Edit target game for this mapping"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="psn-rule-action"
+                        onClick={() => handleRemove(item._id, 'map')}
+                        disabled={busy}
+                        title="Remove mapping"
+                      >
+                        {busy ? 'Removing…' : 'Unlink'}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="psn-rule-bridge">
@@ -264,15 +279,28 @@ export function RulesWorkspace({ library, rules, onRemoveRule }) {
                       <SplitIcon size={12} />
                       Divided Collection
                     </span>
-                    <button
-                      type="button"
-                      className="psn-rule-action"
-                      onClick={() => handleRemove(item._id, 'split')}
-                      disabled={busy}
-                      title="Remove division rule"
-                    >
-                      {busy ? 'Removing…' : 'Dissolve'}
-                    </button>
+                    <div className="psn-rule-node-actions">
+                      {onEditSplit && (
+                        <button
+                          type="button"
+                          className="psn-rule-action psn-rule-action--edit"
+                          onClick={() => onEditSplit(item)}
+                          disabled={busy}
+                          title="Edit divided titles and hours"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="psn-rule-action"
+                        onClick={() => handleRemove(item._id, 'split')}
+                        disabled={busy}
+                        title="Remove division rule"
+                      >
+                        {busy ? 'Removing…' : 'Dissolve'}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="psn-rule-parent-row">
@@ -368,31 +396,80 @@ export function RulesWorkspace({ library, rules, onRemoveRule }) {
   )
 }
 
-export default function MappingsManagerModal({ isOpen, library, rules, onClose, onRemoveRule }) {
+export default function MappingsManagerModal({
+  isOpen,
+  library,
+  rules,
+  onClose,
+  onRemoveRule,
+  onSaveSplit,
+  onSaveMap,
+}) {
+  const [editingRule, setEditingRule] = useState(null) // null | { type: 'map', sourceGame } | { type: 'split', bundleGame }
   const overlayProps = useOverlayClose(onClose)
+
+  useEffect(() => {
+    if (isOpen) {
+      setEditingRule(null)
+    }
+  }, [isOpen])
 
   useEffect(() => {
     if (!isOpen) return
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        if (editingRule) {
+          e.stopPropagation()
+          setEditingRule(null)
+        } else {
+          onClose()
+        }
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isOpen, onClose])
+  }, [isOpen, editingRule, onClose])
 
   if (!isOpen) return null
 
+  const headerInfo = editingRule?.type === 'map'
+    ? {
+        title: 'Edit Mapping',
+        subtitle: 'Change the linked library entry',
+      }
+    : editingRule?.type === 'split'
+    ? {
+        title: 'Edit Divided Collection',
+        subtitle: 'Adjust split titles, sections & hours',
+      }
+    : {
+        title: 'PlayStation Rules',
+        subtitle: 'Aliases, collection splits & muted titles',
+      }
+
   return (
     <div className="psn-drawer-backdrop" {...overlayProps}>
-      <aside className="psn-drawer psn-drawer--rules" role="dialog" aria-modal="true" aria-label="PlayStation Rules">
+      <aside className="psn-drawer psn-drawer--rules" role="dialog" aria-modal="true" aria-label={headerInfo.title}>
         <header className="psn-drawer-header">
           <div className="psn-drawer-title-group">
-            <span className="psn-drawer-emblem" aria-hidden="true">
-              <PlayStationLogo size={18} color="#ffffff" />
-            </span>
-            <div>
-              <h2 className="psn-drawer-title">PlayStation Rules</h2>
-              <p className="psn-drawer-subtitle">Aliases, collection splits &amp; muted titles</p>
+            {editingRule ? (
+              <button
+                type="button"
+                className="psn-drawer-back"
+                onClick={() => setEditingRule(null)}
+                aria-label="Back to rules"
+                title="Back"
+              >
+                <ArrowLeftIcon size={16} />
+              </button>
+            ) : (
+              <span className="psn-drawer-emblem" aria-hidden="true">
+                <PlayStationLogo size={18} color="#ffffff" />
+              </span>
+            )}
+            <div className="psn-drawer-headings">
+              <h2 className="psn-drawer-title">{headerInfo.title}</h2>
+              <p className="psn-drawer-subtitle">{headerInfo.subtitle}</p>
             </div>
           </div>
           <button type="button" className="psn-drawer-close" onClick={onClose} aria-label="Close rules drawer">
@@ -401,14 +478,68 @@ export default function MappingsManagerModal({ isOpen, library, rules, onClose, 
         </header>
 
         <div className="psn-drawer-body">
-          <RulesWorkspace library={library} rules={rules} onRemoveRule={onRemoveRule} />
+          {editingRule?.type === 'map' ? (
+            <MapGameWorkspace
+              sourceGame={editingRule.sourceGame}
+              library={library}
+              onCancel={() => setEditingRule(null)}
+              onSaveMap={async (psnTitle, targetGameId, extra = {}) => {
+                if (!onSaveMap) return
+                await onSaveMap({
+                  psnTitle,
+                  sourceGameId: extra.sourceGameId ?? editingRule.sourceGame?.sourceGameId,
+                  targetGameId,
+                  cover: extra.cover ?? editingRule.sourceGame?.cover ?? '',
+                  hoursPlayed: extra.hoursPlayed ?? editingRule.sourceGame?.hoursPlayed,
+                })
+                setEditingRule(null)
+              }}
+            />
+          ) : editingRule?.type === 'split' ? (
+            <SplitGameWorkspace
+              bundleGame={editingRule.bundleGame}
+              library={library}
+              onCancel={() => setEditingRule(null)}
+              onSaveSplit={async (payload) => {
+                if (!onSaveSplit) return
+                await onSaveSplit(payload)
+                setEditingRule(null)
+              }}
+            />
+          ) : (
+            <RulesWorkspace
+              library={library}
+              rules={rules}
+              onRemoveRule={onRemoveRule}
+              onEditMap={onSaveMap ? (item) => setEditingRule({
+                type: 'map',
+                sourceGame: {
+                  name: item.sourceName,
+                  cover: item.sourceCover || '',
+                  hoursPlayed: item.sourceHours,
+                  targetGameId: item.targetGameId,
+                  sourceGameId: item.hiddenFromLibrary ? undefined : item._id,
+                },
+              }) : undefined}
+              onEditSplit={onSaveSplit ? (item) => setEditingRule({
+                type: 'split',
+                bundleGame: {
+                  name: item.originalTitle,
+                  cover: item.cover || '',
+                  hoursPlayed: item.totalHours || 0,
+                },
+              }) : undefined}
+            />
+          )}
         </div>
 
-        <footer className="psn-drawer-footer psn-drawer-footer--end">
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            Done
-          </button>
-        </footer>
+        {!editingRule && (
+          <footer className="psn-drawer-footer psn-drawer-footer--end">
+            <button type="button" className="btn btn-primary" onClick={onClose}>
+              Done
+            </button>
+          </footer>
+        )}
       </aside>
     </div>
   )

@@ -416,7 +416,46 @@ html, body, #root {
   letter-spacing: 0.08em;
 }
 
-.section-sort { margin-left: auto; }
+.section-controls {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.section-hours-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.45rem 0.72rem;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+.section-hours-toggle:hover {
+  border-color: var(--theme-color, var(--accent));
+  color: var(--text);
+}
+.section-hours-toggle.is-active {
+  background: var(--theme-border, var(--accent-dim));
+  border-color: var(--theme-color, var(--accent));
+  color: #ffffff;
+}
+.section-hours-toggle:focus-visible {
+  outline: none;
+  border-color: var(--theme-color, var(--accent));
+  box-shadow: 0 0 0 3px var(--theme-border, var(--accent-dim));
+}
+
 /* Section colour bleeds into its own dropdown on hover/open */
 .section-sort .sel-trigger:hover,
 .section-sort .sel-trigger--open { border-color: var(--theme-color, var(--accent)); }
@@ -432,10 +471,43 @@ html, body, #root {
   );
 }
 
+@media (max-width: 520px) {
+  .section-hours-label {
+    display: none;
+  }
+  .section-hours-toggle {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .sel-trigger.sel-trigger--icon-mobile {
+    width: 36px;
+    height: 36px;
+    min-width: 0;
+    padding: 0;
+    justify-content: center;
+  }
+  .sel-trigger--icon-mobile .sel-value,
+  .sel-trigger--icon-mobile .sel-chevron {
+    display: none;
+  }
+  .sel-trigger--icon-mobile .sel-mobile-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sel-trigger--icon-mobile.sel-trigger--active {
+    background: var(--theme-border, var(--accent-dim));
+    border-color: var(--theme-color, var(--accent));
+    color: #ffffff;
+  }
+}
+
 @media (max-width: 480px) {
   .section-icon-tile { width: 36px; height: 36px; font-size: 1.05rem; border-radius: 11px; }
   .section-title     { font-size: 1.15rem; }
-  .section-sort .sel-trigger { padding: 0.35rem 0.55rem; font-size: 0.75rem; min-height: 34px; }
 }
 .section-empty {
   display: flex;
@@ -491,6 +563,7 @@ html, body, #root {
   box-shadow: 0 0 0 3px var(--accent-dim);
 }
 .sel-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sel-mobile-icon { display: none; }
 
 .sel-chevron {
   width: 12px;
@@ -2569,6 +2642,12 @@ html, body, #root {
 .psn-rule-kind--split { background: rgba(168, 85, 247, 0.14); color: #c084fc; }
 .psn-rule-kind--ignore { background: rgba(239, 68, 68, 0.14); color: #f87171; }
 
+.psn-rule-node-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .psn-rule-action {
   display: inline-flex;
   align-items: center;
@@ -2586,6 +2665,16 @@ html, body, #root {
 .psn-rule-action:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.2);
   border-color: rgba(239, 68, 68, 0.5);
+}
+.psn-rule-action--edit {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+}
+.psn-rule-action--edit:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
 }
 .psn-rule-action--restore {
   border-color: rgba(96, 165, 250, 0.3);

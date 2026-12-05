@@ -149,6 +149,7 @@ export async function buildLibraryPayload() {
       sourceName: g.psnTitle || g.name,
       psnTitleNorm: g.psnTitleNorm || normalizeTitle(g.psnTitle || g.name),
       sourceCover: g.imageUrl || '',
+      sourceHours: allowsHours(g.section) ? g.hoursPlayed : undefined,
       hiddenFromLibrary: Boolean(g.hiddenFromLibrary),
       targetGameId: String(g.mappedTo._id),
       targetName: g.mappedTo.name,

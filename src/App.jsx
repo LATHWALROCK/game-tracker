@@ -265,6 +265,8 @@ export default function App() {
         rules={psnRules}
         onClose={() => setRulesModalOpen(false)}
         onRemoveRule={handleRemoveRule}
+        onSaveSplit={handleSaveSplit}
+        onSaveMap={handleSaveMap}
       />
 
       <Toast message={toast.msg} type={toast.type} visible={toast.visible} />

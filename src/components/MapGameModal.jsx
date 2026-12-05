@@ -36,11 +36,18 @@ export function MapGameWorkspace({ sourceGame, library, onCancel, onSaveMap }) {
     return list.sort((a, b) => a.name.localeCompare(b.name))
   }, [library])
 
+  const selectableGames = useMemo(() => {
+    if (!sourceGame?.sourceGameId) return existingLibraryGames
+    return existingLibraryGames.filter((g) => g._id !== sourceGame.sourceGameId)
+  }, [existingLibraryGames, sourceGame])
+
   useEffect(() => {
-    setTargetGame(null)
+    const preselectId = sourceGame?.targetGameId || ''
+    const found = preselectId ? selectableGames.find((g) => g._id === preselectId) || null : null
+    setTargetGame(found)
     setError('')
     setSaving(false)
-  }, [sourceGame])
+  }, [sourceGame, selectableGames])
 
   if (!sourceGame) return null
 
@@ -55,6 +62,7 @@ export function MapGameWorkspace({ sourceGame, library, onCancel, onSaveMap }) {
       await onSaveMap(sourceGame.name, targetGame._id, {
         cover: sourceGame.cover || '',
         hoursPlayed: sourceGame.hoursPlayed,
+        sourceGameId: sourceGame.sourceGameId,
       })
     } finally {
       setSaving(false)
@@ -121,7 +129,7 @@ export function MapGameWorkspace({ sourceGame, library, onCancel, onSaveMap }) {
           <GamePickerDropdown
             selectedId={targetGame?._id}
             selectedName={targetGame?.name}
-            libraryGames={existingLibraryGames}
+            libraryGames={selectableGames}
             onSelect={(g) => {
               setTargetGame(g)
               setError('')
@@ -140,7 +148,7 @@ export function MapGameWorkspace({ sourceGame, library, onCancel, onSaveMap }) {
         <button
           type="submit"
           className="btn btn-psn"
-          disabled={existingLibraryGames.length === 0 || saving}
+          disabled={selectableGames.length === 0 || saving}
         >
           <LinkIcon size={14} />
           <span>{saving ? 'Saving…' : 'Save Mapping'}</span>

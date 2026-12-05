@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import GameCard from './GameCard'
 import Select from './Select'
+import { ClockIcon, SortIcon } from './PsnIcons'
 import { THEMES, FALLBACK_THEME, isSortable } from '../constants'
 import { SORT_MODES, sortGames, arrayMove } from '../utils/gameOrdering'
 
@@ -10,8 +11,16 @@ export default function GameSection({ sectionKey, section, onDelete, onDetail, o
   const showSort = isSortable(sectionKey)
 
   const [sortMode, setSortMode] = useState('manual')
+  const [showHoursOverlay, setShowHoursOverlay] = useState(false)
   const [dragIdx, setDragIdx] = useState(null)
   const [overIdx, setOverIdx] = useState(null)
+
+  const handleSortChange = (nextMode) => {
+    setSortMode(nextMode)
+    if (nextMode === 'hours') {
+      setShowHoursOverlay(true)
+    }
+  }
 
   const displayGames = useMemo(() => sortGames(games, sortMode), [games, sortMode])
   const dragEnabled = sortMode === 'manual' && games.length > 1
@@ -51,13 +60,29 @@ export default function GameSection({ sectionKey, section, onDelete, onDetail, o
           </div>
 
           {showSort && games.length > 0 && (
-            <div className="section-sort">
-              <Select
-                value={sortMode}
-                options={SORT_MODES}
-                onChange={setSortMode}
-                label={`Sort ${section.label}`}
-              />
+            <div className="section-controls">
+              <button
+                type="button"
+                className={`section-hours-toggle ${showHoursOverlay ? 'is-active' : ''}`}
+                aria-pressed={showHoursOverlay}
+                onClick={() => setShowHoursOverlay((prev) => !prev)}
+                title={showHoursOverlay ? 'Hide hours played' : 'Show hours played'}
+                aria-label={showHoursOverlay ? `Hide hours played in ${section.label}` : `Show hours played in ${section.label}`}
+              >
+                <ClockIcon size={15} />
+                <span className="section-hours-label">Hours</span>
+              </button>
+
+              <div className="section-sort">
+                <Select
+                  value={sortMode}
+                  options={SORT_MODES}
+                  onChange={handleSortChange}
+                  label={`Sort ${section.label}`}
+                  mobileIcon={<SortIcon size={15} />}
+                  active={sortMode !== 'manual'}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -78,7 +103,7 @@ export default function GameSection({ sectionKey, section, onDelete, onDetail, o
               key={`${sectionKey}-${game.name}-${game.addedAt ?? idx}`}
               game={game}
               sectionKey={sectionKey}
-              showHours={sortMode === 'hours'}
+              showHours={showHoursOverlay}
               onDetail={() => onDetail(game, sectionKey, games.indexOf(game))}
               draggable={dragEnabled}
               isDragging={dragIdx === idx}
