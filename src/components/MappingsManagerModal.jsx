@@ -325,27 +325,11 @@ export function RulesWorkspace({ library, rules, onRemoveRule }) {
               const busy = removingKey === `ignore-${item._id}`
               return (
                 <article key={`ignore-${item._id}`} className="psn-rule-node psn-rule-node--ignore">
-                  <div className="psn-rule-ignore-row">
-                    <Cover
-                      src={item.cover}
-                      alt={item.psnTitle || item.name}
-                      className="psn-hub-mini-img"
-                      placeholderClassName="psn-hub-mini-placeholder"
-                    />
-                    <div className="psn-rule-target-meta">
-                      <div className="psn-rule-ignore-head">
-                        <span className="psn-rule-target-name">{item.psnTitle || item.name}</span>
-                        <span className="psn-rule-kind psn-rule-kind--ignore">
-                          <EyeOffIcon size={11} />
-                          Ignored
-                        </span>
-                      </div>
-                      <span className="psn-rule-target-sub">
-                        {item.hiddenFromLibrary
-                          ? 'Excluded from sync & library'
-                          : `In library (${sec.icon ? `${sec.icon} ` : ''}${sec.label})${allowsHours(item.section) && item.hoursPlayed != null ? ` • ${item.hoursPlayed}h` : ''}`}
-                      </span>
-                    </div>
+                  <div className="psn-rule-node-top">
+                    <span className="psn-rule-kind psn-rule-kind--ignore">
+                      <EyeOffIcon size={12} />
+                      Ignored
+                    </span>
                     <button
                       type="button"
                       className="psn-rule-action psn-rule-action--restore"
@@ -356,6 +340,23 @@ export function RulesWorkspace({ library, rules, onRemoveRule }) {
                       <RotateCcwIcon size={12} />
                       <span>{busy ? 'Restoring…' : 'Restore'}</span>
                     </button>
+                  </div>
+
+                  <div className="psn-rule-ignore-row">
+                    <Cover
+                      src={item.cover}
+                      alt={item.psnTitle || item.name}
+                      className="psn-hub-mini-img"
+                      placeholderClassName="psn-hub-mini-placeholder"
+                    />
+                    <div className="psn-rule-target-meta">
+                      <span className="psn-rule-target-name">{item.psnTitle || item.name}</span>
+                      <span className="psn-rule-target-sub">
+                        {item.hiddenFromLibrary
+                          ? 'Excluded from sync & library'
+                          : `In library (${sec.icon ? `${sec.icon} ` : ''}${sec.label})${allowsHours(item.section) && item.hoursPlayed != null ? ` • ${item.hoursPlayed}h` : ''}`}
+                      </span>
+                    </div>
                   </div>
                 </article>
               )
