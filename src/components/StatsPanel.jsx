@@ -1,8 +1,9 @@
 import React from 'react'
 import { THEMES, FALLBACK_THEME } from '../constants'
 import { computeStats } from '../utils/gameStats'
+import { CalendarIcon } from './PsnIcons'
 
-export default function StatsPanel({ data, focusedSection = null, onToggleSection }) {
+export default function StatsPanel({ data, focusedSection = null, onToggleSection, onOpenRecap }) {
   const stats = computeStats(data)
   const themeOf = key => THEMES[key] || FALLBACK_THEME
 
@@ -29,7 +30,20 @@ export default function StatsPanel({ data, focusedSection = null, onToggleSectio
       {/* Part-to-whole: how the library splits across sections */}
       {stats.totalGames > 0 && (
         <div className={`stats-split ${focusedSection ? 'has-filter' : ''}`}>
-          <span className="stats-split-label">Library split</span>
+          <div className="stats-split-head">
+            <span className="stats-split-label">Library split</span>
+            {onOpenRecap && (
+              <button
+                type="button"
+                className="stats-recap-btn"
+                onClick={onOpenRecap}
+                title="View year-by-year gaming recap"
+              >
+                <CalendarIcon size={12} />
+                <span>Yearly Recap</span>
+              </button>
+            )}
+          </div>
 
           <div className="split-bar" role="group" aria-label="Filter library by section">
             {segments.map(s => {

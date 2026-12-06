@@ -19,6 +19,38 @@ export function normalizeTitle(title) {
 }
 
 /**
+ * Computes earliest firstPlayed and latest lastPlayed ISO strings across merged versions.
+ */
+function pickDateBounds(versions) {
+  let minFirstMs = Infinity
+  let minFirstIso = null
+  let maxLastMs = -Infinity
+  let maxLastIso = null
+
+  for (const v of versions || []) {
+    if (v.firstPlayed) {
+      const ms = Date.parse(v.firstPlayed)
+      if (!Number.isNaN(ms) && ms < minFirstMs) {
+        minFirstMs = ms
+        minFirstIso = new Date(ms).toISOString()
+      }
+    }
+    if (v.lastPlayed) {
+      const ms = Date.parse(v.lastPlayed)
+      if (!Number.isNaN(ms) && ms > maxLastMs) {
+        maxLastMs = ms
+        maxLastIso = new Date(ms).toISOString()
+      }
+    }
+  }
+
+  return {
+    firstPlayedAt: minFirstIso,
+    lastPlayedAt: maxLastIso,
+  }
+}
+
+/**
  * Looks up a library game by its MongoDB _id.
  */
 export function findGameById(library, gameId) {
@@ -143,7 +175,7 @@ export function generatePsnDiff(library, psnGames) {
             cover: sub.cover || psnGame.cover || '',
             targetSection: sub.sectionKey || subMatch?.sectionKey || defaultPlayedSection,
             hoursList: [targetHours],
-            versions: [{ name: sub.name, hours: targetHours }],
+            versions: [{ name: sub.name, hours: targetHours, firstPlayed: psnGame.firstPlayedDateTime, lastPlayed: psnGame.lastPlayedDateTime }],
             originalPsnGame: psnGame,
           })
         }
@@ -202,6 +234,7 @@ export function generatePsnDiff(library, psnGames) {
             category: psnGame.category,
             hours,
             titleId: psnGame.titleId,
+            firstPlayed: psnGame.firstPlayedDateTime,
             lastPlayed: psnGame.lastPlayedDateTime,
           },
         ],
@@ -215,6 +248,7 @@ export function generatePsnDiff(library, psnGames) {
         category: psnGame.category,
         hours,
         titleId: psnGame.titleId,
+        firstPlayed: psnGame.firstPlayedDateTime,
         lastPlayed: psnGame.lastPlayedDateTime,
       })
       if (!existing.cover && psnGame.cover) {
@@ -230,6 +264,7 @@ export function generatePsnDiff(library, psnGames) {
     const maxHours = Math.max(...item.hoursList)
     const sumHours = Math.round(item.hoursList.reduce((a, b) => a + b, 0) * 10) / 10
     const hasMultipleVersions = item.versions.length > 1
+    const { firstPlayedAt, lastPlayedAt } = pickDateBounds(item.versions)
 
     if (item.match) {
       const targetSection = item.isSplit ? (item.targetSection || item.match.sectionKey) : item.match.sectionKey
@@ -247,7 +282,16 @@ export function generatePsnDiff(library, psnGames) {
       const sectionChanged = item.isSplit && item.targetSection && item.targetSection !== item.match.sectionKey
       const coverMissing = !item.match.game.cover && !!item.cover
 
-      if (hoursChanged || sectionChanged || coverMissing) {
+      const savedLastMs = item.match.game.lastPlayedAt ? Date.parse(item.match.game.lastPlayedAt) : 0
+      const psnLastMs = lastPlayedAt ? Date.parse(lastPlayedAt) : 0
+      const savedFirstMs = item.match.game.firstPlayedAt ? Date.parse(item.match.game.firstPlayedAt) : 0
+      const psnFirstMs = firstPlayedAt ? Date.parse(firstPlayedAt) : 0
+
+      const lastDateChanged = Boolean(psnLastMs && (!savedLastMs || psnLastMs > savedLastMs + 1000))
+      const firstDateChanged = Boolean(psnFirstMs && (!savedFirstMs || psnFirstMs < savedFirstMs - 1000))
+      const dateChanged = lastDateChanged || firstDateChanged
+
+      if (hoursChanged || sectionChanged || coverMissing || dateChanged) {
         changes.push({
           id: `update-${item.match.sectionKey}-${item.match.game._id || item.match.game.name}`,
           type: 'UPDATE_HOURS',
@@ -261,6 +305,10 @@ export function generatePsnDiff(library, psnGames) {
           currentHours,
           newHours: psnHours,
           diffHours: hoursDiff,
+          hoursChanged,
+          dateChanged,
+          firstPlayedAt,
+          lastPlayedAt,
           sumHours: trackHours && sumHours > psnHours ? sumHours : null,
           versions: item.versions,
           hasMultipleVersions,
@@ -287,6 +335,8 @@ export function generatePsnDiff(library, psnGames) {
           currentHours,
           newHours: currentHours,
           hoursPlayed: currentHours,
+          firstPlayedAt: item.match.game.firstPlayedAt || firstPlayedAt,
+          lastPlayedAt: item.match.game.lastPlayedAt || lastPlayedAt,
           versions: item.versions,
           hasMultipleVersions,
           fromBundle: item.fromBundle || null,
@@ -303,6 +353,8 @@ export function generatePsnDiff(library, psnGames) {
         name: item.name,
         cover: item.cover || '',
         hoursPlayed: maxHours,
+        firstPlayedAt,
+        lastPlayedAt,
         sumHours: sumHours > maxHours ? sumHours : null,
         targetSection: item.targetSection || defaultPlayedSection,
         versions: item.versions,

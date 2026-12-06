@@ -311,12 +311,40 @@ html, body, #root {
   border-radius: var(--radius-lg);
   min-width: 0;
 }
+.stats-split-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
 .stats-split-label {
   font-size: 0.68rem;
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.09em;
+}
+.stats-recap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0.22rem 0.56rem;
+  border-radius: 999px;
+  border: 1px solid rgba(167, 139, 250, 0.28);
+  background: rgba(124, 58, 237, 0.14);
+  color: #ddd6fe;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+.stats-recap-btn:hover {
+  background: rgba(124, 58, 237, 0.28);
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #ffffff;
 }
 
 .split-bar {
@@ -1450,6 +1478,9 @@ html, body, #root {
   justify-content: flex-end;
   animation: overlay-in 0.18s ease;
 }
+.psn-drawer-backdrop--stacked {
+  z-index: 230;
+}
 
 .psn-drawer {
   position: relative;
@@ -1592,6 +1623,16 @@ html, body, #root {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.22);
 }
+.psn-drawer-store-pill {
+  background: rgba(0, 112, 209, 0.16);
+  border-color: rgba(96, 165, 250, 0.34);
+  color: #dbeafe;
+}
+.psn-drawer-store-pill:hover {
+  background: rgba(0, 112, 209, 0.3);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #ffffff;
+}
 .psn-drawer-pill-count {
   padding: 0.05rem 0.38rem;
   border-radius: 999px;
@@ -1663,6 +1704,7 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  flex-shrink: 0;
 }
 
 .psn-profile-hero {
@@ -1673,6 +1715,7 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   gap: 0.95rem;
+  flex-shrink: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
@@ -2396,6 +2439,11 @@ html, body, #root {
 .psn-meta-hours.is-synced {
   color: #34d399;
   font-weight: 600;
+}
+.psn-meta-date {
+  font-size: 0.74rem;
+  color: #93c5fd;
+  font-weight: 500;
 }
 
 .psn-meta-section {
@@ -3125,6 +3173,94 @@ html, body, #root {
   align-self: flex-start;
 }
 
+/* ── PLAYSTATION STORE HUB & DRAWER ─────────────────── */
+.psn-store-hero-status {
+  color: #93c5fd;
+}
+
+.psn-store-hero-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.75);
+}
+
+.psn-store-search-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.psn-store-search-submit {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0.42rem 0.85rem;
+  font-size: 0.8rem;
+  border-radius: 9px;
+}
+
+.psn-store-toolbar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.psn-store-result-count {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.psn-store-card {
+  cursor: default;
+}
+
+.psn-store-class-pill {
+  padding: 0.12rem 0.44rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.psn-store-platforms {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.psn-store-lib-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  background: var(--badge-bg, rgba(16, 185, 129, 0.14));
+  border: 1px solid var(--badge-color, rgba(16, 185, 129, 0.45));
+}
+
+.psn-store-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-shrink: 0;
+}
+
+.psn-store-add-btn {
+  min-height: 30px;
+  padding: 0.32rem 0.68rem;
+}
+
 /* ── PSN HUB MOBILE RESPONSIVE ───────────────────────── */
 @media (max-width: 680px) {
   .psn-drawer,
@@ -3205,6 +3341,21 @@ html, body, #root {
   }
   .psn-dock-right .btn {
     width: 100%;
+  }
+
+  .psn-store-row-actions {
+    justify-content: space-between;
+    padding-top: 0.55rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+}
+
+@media (max-width: 480px) {
+  .psn-drawer-rules-pill {
+    padding: 0 0.5rem;
+  }
+  .psn-drawer-pill-text {
+    display: none;
   }
 }
 
@@ -3663,7 +3814,12 @@ html, body, #root {
   word-break: break-word;
 }
 
-/* Telemetry Strip (Shelf + Time Played) */
+/* Telemetry Cards (Shelf & Time Played + Separate Last Played) */
+.gd-telemetry-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
 .gd-telemetry {
   display: grid;
   border-radius: 13px;
@@ -3676,6 +3832,20 @@ html, body, #root {
 }
 .gd-telemetry.is-single {
   grid-template-columns: 1fr;
+}
+
+.gd-telemetry-value--date {
+  font-variant-numeric: tabular-nums;
+}
+
+.gd-telemetry-rel {
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(96, 165, 250, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  color: #93c5fd;
+  font-size: 0.66rem;
+  font-weight: 700;
 }
 
 .gd-telemetry-cell {
@@ -3832,5 +4002,437 @@ html, body, #root {
   }
   .gd-title {
     font-size: 1.16rem;
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+   YEARLY RECAP DRAWER
+   ══════════════════════════════════════════════════════ */
+
+.recap-drawer-header {
+  background: linear-gradient(180deg, rgba(124, 58, 237, 0.16) 0%, rgba(20, 21, 30, 0.96) 100%);
+}
+.recap-drawer-emblem {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+  border-color: rgba(196, 181, 253, 0.35);
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.32);
+}
+
+.recap-controls {
+  padding-top: 0.72rem;
+  padding-bottom: 0.72rem;
+}
+
+.recap-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.recap-kpi-grid,
+.recap-spotlight,
+.recap-block {
+  flex-shrink: 0;
+}
+
+.recap-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.recap-kpi-card {
+  background: #1b1c28;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 13px;
+  padding: 0.85rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.recap-kpi-val {
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-kpi-unit {
+  font-size: 0.52em;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-left: 0.1rem;
+}
+
+.recap-kpi-lbl {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.recap-spotlight {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 15px;
+  border: 1px solid var(--spot-border, rgba(167, 139, 250, 0.3));
+  background: #1b1c28;
+  padding: 0.95rem 1.05rem;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color var(--transition), transform var(--transition);
+}
+.recap-spotlight:hover {
+  border-color: var(--spot-color, rgba(167, 139, 250, 0.6));
+  transform: translateY(-1px);
+}
+
+.recap-spotlight-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.25);
+  filter: blur(22px) saturate(1.3) brightness(0.45);
+  pointer-events: none;
+}
+
+.recap-spotlight-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(95deg, rgba(15, 16, 24, 0.88) 0%, rgba(15, 16, 24, 0.65) 100%);
+  pointer-events: none;
+}
+
+.recap-spotlight-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.recap-spotlight-cover {
+  width: 68px;
+  height: 68px;
+  border-radius: 11px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  background: #14151e;
+}
+
+.recap-spotlight-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.recap-spotlight-kicker {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #c4b5fd;
+}
+
+.recap-spotlight-title {
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recap-spotlight-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.recap-spot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.25);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  color: #ede9fe;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-spot-date {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+
+.recap-block {
+  background: #1b1c28;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.recap-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.recap-block-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.recap-block-sub {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-months-chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.35rem;
+  align-items: end;
+}
+
+.recap-month-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.recap-month-count {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  min-height: 0.85rem;
+  line-height: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-month-track {
+  width: 100%;
+  height: 58px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.recap-month-fill {
+  width: 100%;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: height 0.25s ease;
+}
+
+.recap-month-col.has-activity .recap-month-fill {
+  background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%);
+}
+
+.recap-month-lbl {
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.recap-month-col.has-activity .recap-month-lbl {
+  color: #e2e8f0;
+}
+
+.recap-shelf-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.recap-shelf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+.recap-shelf-chip strong {
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-shelf-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.recap-games-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.recap-game-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+.recap-game-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.recap-game-rank {
+  width: 24px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-game-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #14151e;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.recap-game-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.recap-game-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recap-game-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+.recap-game-hours {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  padding: 0.18rem 0.5rem;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .recap-stack {
+    gap: 0.9rem;
+  }
+  .recap-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+  .recap-kpi-card {
+    padding: 0.85rem 0.95rem;
+    gap: 0.25rem;
+  }
+  .recap-kpi-val {
+    font-size: 1.5rem;
+  }
+  .recap-kpi-card:nth-child(3) {
+    grid-column: 1 / -1;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.72rem 0.95rem;
+  }
+  .recap-kpi-card:nth-child(3) .recap-kpi-val {
+    font-size: 1.25rem;
+  }
+  .recap-spotlight {
+    padding: 0.9rem;
+  }
+  .recap-spotlight-inner {
+    gap: 0.78rem;
+  }
+  .recap-spotlight-cover {
+    width: 58px;
+    height: 58px;
+  }
+  .recap-spotlight-title {
+    font-size: 0.96rem;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .recap-spotlight-meta {
+    gap: 0.35rem 0.5rem;
+  }
+  .recap-months-chart {
+    gap: 0.22rem;
+  }
+  .recap-month-lbl {
+    font-size: 0.58rem;
+  }
+  .recap-game-row {
+    padding: 0.52rem 0.58rem;
+    gap: 0.55rem;
+  }
+  .recap-game-rank {
+    width: 20px;
   }
 }

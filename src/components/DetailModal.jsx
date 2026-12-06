@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { THEMES, FALLBACK_THEME, allowsHours } from '../constants'
 import Cover from './Cover'
 import { useOverlayClose } from '../hooks/useOverlayClose'
+import { formatShortDate, formatRelativeDays } from '../utils/dateFormat'
 import { EyeOffIcon, LinkIcon, SplitIcon } from './PsnIcons'
 
 function EditIcon({ size = 15 }) {
@@ -56,6 +57,9 @@ export default function DetailModal({
 
   const theme = THEMES[sectionKey] || FALLBACK_THEME
   const showHours = allowsHours(sectionKey) && game.hoursPlayed != null
+  const lastPlayedLabel = formatShortDate(game.lastPlayedAt)
+  const firstPlayedLabel = formatShortDate(game.firstPlayedAt)
+  const relDays = formatRelativeDays(game.lastPlayedAt)
   const hasRules = Boolean(game.ignoreFromPsnSync || game.parent || game.mappedTo)
 
   return (
@@ -123,26 +127,43 @@ export default function DetailModal({
             <h2 className="gd-title">{game.name}</h2>
           </div>
 
-          {/* Telemetry Strip (Status & Playtime) */}
-          <div className={`gd-telemetry ${showHours ? 'is-split' : 'is-single'}`}>
-            <div className="gd-telemetry-cell">
-              <span className="gd-telemetry-label">Shelf</span>
-              <div className="gd-telemetry-value">
-                <span
-                  className="gd-status-dot"
-                  style={{ backgroundColor: theme.color, boxShadow: `0 0 8px ${theme.color}` }}
-                  aria-hidden="true"
-                />
-                <span>{sectionLabel || 'Game'}</span>
+          {/* Telemetry Cards (Shelf & Time Played + Separate Last Played) */}
+          <div className="gd-telemetry-stack">
+            <div className={`gd-telemetry ${showHours ? 'is-split' : 'is-single'}`}>
+              <div className="gd-telemetry-cell">
+                <span className="gd-telemetry-label">Shelf</span>
+                <div className="gd-telemetry-value">
+                  <span
+                    className="gd-status-dot"
+                    style={{ backgroundColor: theme.color, boxShadow: `0 0 8px ${theme.color}` }}
+                    aria-hidden="true"
+                  />
+                  <span>{sectionLabel || 'Game'}</span>
+                </div>
               </div>
+
+              {showHours && (
+                <div className="gd-telemetry-cell">
+                  <span className="gd-telemetry-label">Time Played</span>
+                  <div className="gd-telemetry-value gd-telemetry-value--hours">
+                    <span>{game.hoursPlayed}</span>
+                    <span className="gd-telemetry-unit">hrs</span>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {showHours && (
-              <div className="gd-telemetry-cell">
-                <span className="gd-telemetry-label">Time Played</span>
-                <div className="gd-telemetry-value gd-telemetry-value--hours">
-                  <span>{game.hoursPlayed}</span>
-                  <span className="gd-telemetry-unit">hrs</span>
+            {lastPlayedLabel && (
+              <div
+                className="gd-telemetry is-single"
+                title={firstPlayedLabel ? `First played ${firstPlayedLabel} • Last played ${lastPlayedLabel}` : `Last played ${lastPlayedLabel}`}
+              >
+                <div className="gd-telemetry-cell">
+                  <span className="gd-telemetry-label">Last Played</span>
+                  <div className="gd-telemetry-value gd-telemetry-value--date">
+                    <span>{lastPlayedLabel}</span>
+                    {relDays && <span className="gd-telemetry-rel">{relDays}</span>}
+                  </div>
                 </div>
               </div>
             )}

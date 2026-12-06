@@ -8,6 +8,8 @@ import GameSection from './components/GameSection'
 import GameModal from './components/GameModal'
 import DetailModal from './components/DetailModal'
 import PsnSyncModal from './components/PsnSyncModal'
+import PsnStoreModal from './components/PsnStoreModal'
+import RecapModal from './components/RecapModal'
 import MappingsManagerModal from './components/MappingsManagerModal'
 import Skeleton from './components/Skeleton'
 import Toast from './components/Toast'
@@ -16,6 +18,7 @@ function buildGameFormData({
   section,
   name,
   imageFile,
+  coverUrl,
   removeImage,
   hoursPlayed,
 }) {
@@ -29,6 +32,8 @@ function buildGameFormData({
   }
   if (imageFile) {
     fd.append('image', imageFile)
+  } else if (coverUrl) {
+    fd.append('coverUrl', coverUrl)
   } else if (removeImage) {
     fd.append('removeImage', 'true')
   }
@@ -58,6 +63,8 @@ export default function App() {
   const [gameModal, setGameModal] = useState({ open: false, mode: 'add', editData: null, presetSection: null })
   const [detailModal, setDetailModal] = useState({ open: false, game: null, sectionKey: null, idx: null })
   const [psnModalOpen, setPsnModalOpen] = useState(false)
+  const [storeModalOpen, setStoreModalOpen] = useState(false)
+  const [recapModalOpen, setRecapModalOpen] = useState(false)
   const [rulesModalOpen, setRulesModalOpen] = useState(false)
   const [focusedSection, setFocusedSection] = useState(null)
   const [dragItem, setDragItem] = useState(null) // { gameId, fromSection, fromIdx }
@@ -149,6 +156,17 @@ export default function App() {
     }
   }, [applyPsnSync, showToast])
 
+  const handleAddFromStore = useCallback(async ({ section, name, coverUrl }) => {
+    try {
+      const fd = buildGameFormData({ section, name, coverUrl })
+      await createGame(fd)
+      showToast(`Added "${name}" to library!`, 'success')
+    } catch (e) {
+      showToast(e.message, 'error')
+      throw e
+    }
+  }, [createGame, showToast])
+
   const handleSaveSplit = useCallback(async (payload) => {
     try {
       const res = await splitGame(payload)
@@ -221,6 +239,7 @@ export default function App() {
               data={data}
               focusedSection={focusedSection}
               onToggleSection={handleToggleSectionFilter}
+              onOpenRecap={() => setRecapModalOpen(true)}
             />
             {Object.entries(data)
               .filter(([key, section]) =>
@@ -287,13 +306,37 @@ export default function App() {
 
       <PsnSyncModal
         isOpen={psnModalOpen}
+        isStoreOpen={storeModalOpen}
         library={data}
-        onClose={() => setPsnModalOpen(false)}
+        onClose={() => {
+          setStoreModalOpen(false)
+          setPsnModalOpen(false)
+        }}
+        onOpenStoreSearch={() => setStoreModalOpen(true)}
         onApplyPsn={handlePsnApply}
         onSaveSplit={handleSaveSplit}
         onSaveMap={handleSaveMap}
         onIgnoreGame={handleIgnoreGame}
         onRemoveRule={handleRemoveRule}
+      />
+
+      <PsnStoreModal
+        isOpen={storeModalOpen}
+        library={data}
+        fromSync={psnModalOpen}
+        onClose={() => setStoreModalOpen(false)}
+        onAddGame={handleAddFromStore}
+      />
+
+      <RecapModal
+        isOpen={recapModalOpen}
+        library={data}
+        onClose={() => setRecapModalOpen(false)}
+        onOpenSync={() => setPsnModalOpen(true)}
+        onSelectGame={(game, sectionKey, idx) => {
+          setRecapModalOpen(false)
+          setDetailModal({ open: true, game, sectionKey, idx })
+        }}
       />
 
       <MappingsManagerModal

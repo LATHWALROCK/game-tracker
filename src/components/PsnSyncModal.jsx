@@ -6,6 +6,7 @@ import { SplitGameWorkspace } from './SplitGameModal'
 import { MapGameWorkspace } from './MapGameModal'
 import { RulesWorkspace } from './MappingsManagerModal'
 import { generatePsnDiff } from '../utils/psnDiff'
+import { formatShortDate } from '../utils/dateFormat'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 import {
   ArrowLeftIcon,
@@ -25,8 +26,10 @@ import {
 
 export default function PsnSyncModal({
   isOpen,
+  isStoreOpen = false,
   library,
   onClose,
+  onOpenStoreSearch,
   onApplyPsn,
   onSaveSplit,
   onSaveMap,
@@ -84,7 +87,7 @@ export default function PsnSyncModal({
 
   // Escape pops sub-view first, then closes drawer
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || isStoreOpen) return
     const onKey = (e) => {
       if (e.key === 'Escape') {
         if (subView) {
@@ -97,7 +100,7 @@ export default function PsnSyncModal({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isOpen, subView, onClose])
+  }, [isOpen, isStoreOpen, subView, onClose])
 
   const handleFetch = async () => {
     setError(null)
@@ -391,6 +394,18 @@ export default function PsnSyncModal({
           </div>
 
           <div className="psn-drawer-header-actions">
+            {!subView && step !== 'loading' && onOpenStoreSearch && (
+              <button
+                type="button"
+                className="psn-drawer-rules-pill psn-drawer-store-pill"
+                onClick={onOpenStoreSearch}
+                title="Search PlayStation Store by keyword"
+                aria-label="Search PlayStation Store"
+              >
+                <SearchIcon size={13} />
+                <span className="psn-drawer-pill-text">PS Store</span>
+              </button>
+            )}
             {!subView && step === 'review' && (
               <>
                 <button
@@ -409,7 +424,7 @@ export default function PsnSyncModal({
                   title="Manage PlayStation rules"
                 >
                   <SlidersIcon size={13} />
-                  <span>Rules</span>
+                  <span className="psn-drawer-pill-text">Rules</span>
                   {mappingsCount > 0 && <span className="psn-drawer-pill-count">{mappingsCount}</span>}
                 </button>
               </>
@@ -654,6 +669,39 @@ export default function PsnSyncModal({
                     </button>
                   </div>
                 </form>
+              )}
+
+              {!session.checking && onOpenStoreSearch && (
+                <div className="psn-profile-hero psn-store-hero">
+                  <div className="psn-profile-top">
+                    <div className="psn-profile-id">
+                      <div className="psn-profile-avatar" aria-hidden="true">
+                        <SearchIcon size={22} />
+                      </div>
+                      <div>
+                        <div className="psn-profile-name">PlayStation Store Search</div>
+                        <div className="psn-profile-status psn-store-hero-status">
+                          <span className="psn-store-hero-dot" aria-hidden="true" />
+                          <span>Catalog Lookup</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="psn-profile-desc">
+                    Find games you haven&apos;t bought or played yet by keyword and add them straight to Want to Play.
+                  </p>
+
+                  <button
+                    type="button"
+                    className="btn btn-psn psn-scan-cta"
+                    onClick={onOpenStoreSearch}
+                  >
+                    <SearchIcon size={16} />
+                    <span>Search PlayStation Store</span>
+                    <ArrowRightIcon size={15} />
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -931,6 +979,12 @@ export default function PsnSyncModal({
                                   ? 'Synced'
                                   : isNew
                                   ? 'New'
+                                  : item.hoursChanged
+                                  ? 'Update'
+                                  : item.updateCover
+                                  ? 'Cover'
+                                  : item.dateChanged
+                                  ? 'Last Played'
                                   : trackHours
                                   ? 'Update'
                                   : 'Cover'}
@@ -960,6 +1014,11 @@ export default function PsnSyncModal({
                                       <span>{item.hoursPlayed || 0}h</span>
                                     </span>
                                   )}
+                                  {item.lastPlayedAt && (
+                                    <span className="psn-meta-date">
+                                      Played {formatShortDate(item.lastPlayedAt)}
+                                    </span>
+                                  )}
                                   <span className="psn-meta-section">
                                     {item.sectionIcon ? `${item.sectionIcon} ` : ''}{item.sectionLabel || item.sectionKey}
                                   </span>
@@ -974,6 +1033,7 @@ export default function PsnSyncModal({
                                         : item.hoursPlayed > 0
                                         ? `${item.hoursPlayed}h on PSN`
                                         : 'Unplayed'}
+                                      {item.lastPlayedAt ? ` · ${formatShortDate(item.lastPlayedAt)}` : ''}
                                     </span>
                                   </span>
 
@@ -996,19 +1056,31 @@ export default function PsnSyncModal({
                               ) : (
                                 <>
                                   {trackHours && item.newHours != null ? (
-                                    <div className="psn-hours-delta-group">
-                                      <span className="psn-hours-old">{item.currentHours}h</span>
-                                      <ArrowRightIcon size={12} />
-                                      <span className="psn-hours-new">{item.newHours}h</span>
-                                      {item.diffHours > 0 && (
-                                        <span className="psn-delta-badge is-pos">+{item.diffHours}h</span>
-                                      )}
-                                      {item.diffHours < 0 && (
-                                        <span className="psn-delta-badge is-neg">{item.diffHours}h</span>
-                                      )}
-                                    </div>
+                                    item.hoursChanged || item.isSplit || item.diffHours !== 0 ? (
+                                      <div className="psn-hours-delta-group">
+                                        <span className="psn-hours-old">{item.currentHours}h</span>
+                                        <ArrowRightIcon size={12} />
+                                        <span className="psn-hours-new">{item.newHours}h</span>
+                                        {item.diffHours > 0 && (
+                                          <span className="psn-delta-badge is-pos">+{item.diffHours}h</span>
+                                        )}
+                                        {item.diffHours < 0 && (
+                                          <span className="psn-delta-badge is-neg">{item.diffHours}h</span>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="psn-meta-hours is-synced">
+                                        <ClockIcon size={12} />
+                                        <span>{item.currentHours}h</span>
+                                      </span>
+                                    )
                                   ) : (
                                     <span className="psn-meta-hours">Playtime not tracked</span>
+                                  )}
+                                  {item.lastPlayedAt && (
+                                    <span className="psn-meta-date">
+                                      Last played {formatShortDate(item.lastPlayedAt)}
+                                    </span>
                                   )}
                                   {item.updateCover && (
                                     <span className="psn-art-badge">New cover art</span>

@@ -34,6 +34,15 @@ const gameSchema = new mongoose.Schema(
       type: Number,
       default: () => Date.now(),
     },
+    firstPlayedAt: {
+      type: Date,
+      default: null,
+    },
+    lastPlayedAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
 
     // Ignore this game / PSN title during PlayStation Network sync
     ignoreFromPsnSync: {

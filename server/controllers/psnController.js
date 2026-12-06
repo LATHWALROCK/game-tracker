@@ -175,6 +175,121 @@ export async function fetchAllPsnTitles({ npsso, limit = 1000 } = {}) {
   return { games, session }
 }
 
+const PS_STORE_GRAPHQL_URL = 'https://web.np.playstation.com/api/graphql/v1/op'
+const PS_STORE_SEARCH_HASH = '4df6284f982e57bec70f23c77e2c219dc792eb19af7fb3d3a81767aa3f1958aa'
+
+const COVER_ROLE_PRIORITY = [
+  'MASTER',
+  'GAMEHUB_COVER_ART',
+  'EDITION_KEY_ART',
+  'FOUR_BY_THREE_BANNER',
+  'PORTRAIT_BANNER',
+]
+
+function pickStoreCover(item) {
+  const mediaList = [
+    ...(Array.isArray(item?.media) ? item.media : []),
+    ...(Array.isArray(item?.personalizedMeta?.media) ? item.personalizedMeta.media : []),
+  ].filter((m) => m?.type === 'IMAGE' && m?.url)
+
+  for (const role of COVER_ROLE_PRIORITY) {
+    const found = mediaList.find((m) => m.role === role)
+    if (found?.url) return found.url
+  }
+  return mediaList[0]?.url || ''
+}
+
+function cleanStoreTitle(rawName = '') {
+  return String(rawName)
+    .replace(/\s+(?:for\s+)?(?:PS4|PS5)(?:\s*(?:&|and|\/|,)\s*(?:PS4|PS5))*\s*$/i, '')
+    .trim()
+}
+
+function classificationRank(item) {
+  const cls = (item.classification || '').toLowerCase()
+  if (cls === 'full game' || item.type === 'Concept') return 0
+  if (cls === 'game bundle' || cls === 'premium edition') return 1
+  if (cls === 'map' || cls === 'expansion' || cls === 'add-on' || cls === 'episode') return 2
+  return 3
+}
+
+export async function searchPsnStore(req, res) {
+  const query = String(req.query.q || '').trim()
+  if (!query) {
+    return res.status(200).json({ results: [] })
+  }
+
+  const pageSize = Math.min(Math.max(Number(req.query.limit) || 12, 1), 20)
+  const countryCode = String(req.query.country || 'US').toUpperCase()
+  const languageCode = String(req.query.language || 'en').toLowerCase()
+
+  try {
+    const url = new URL(PS_STORE_GRAPHQL_URL)
+    url.searchParams.set('operationName', 'getSearchResults')
+    url.searchParams.set(
+      'variables',
+      JSON.stringify({
+        countryCode,
+        languageCode,
+        nextCursor: '',
+        pageOffset: 0,
+        pageSize,
+        searchTerm: query,
+      })
+    )
+    url.searchParams.set(
+      'extensions',
+      JSON.stringify({
+        persistedQuery: {
+          version: 1,
+          sha256Hash: PS_STORE_SEARCH_HASH,
+        },
+      })
+    )
+
+    const upstream = await fetch(url.toString(), {
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'x-psn-store-locale-override': `${languageCode}-${countryCode}`,
+      },
+    })
+
+    const payload = await upstream.json().catch(() => null)
+    if (!upstream.ok || payload?.errors?.length) {
+      const msg =
+        payload?.errors?.[0]?.message ||
+        payload?.message ||
+        `PlayStation Store returned HTTP ${upstream.status}`
+      return res.status(502).json({ error: msg })
+    }
+
+    const rawResults = payload?.data?.universalSearch?.results || []
+    const normalized = rawResults
+      .filter((item) => item && item.name)
+      .map((item) => ({
+        id: item.id,
+        type: item.__typename || 'Product',
+        name: cleanStoreTitle(item.name) || item.name,
+        rawName: item.name,
+        cover: pickStoreCover(item),
+        platforms: Array.isArray(item.platforms) ? item.platforms : [],
+        classification:
+          item.localizedStoreDisplayClassification ||
+          item.storeDisplayClassification ||
+          (item.__typename === 'Concept' ? 'Game' : ''),
+        npTitleId: item.npTitleId || null,
+      }))
+
+    normalized.sort((a, b) => classificationRank(a) - classificationRank(b))
+
+    return res.status(200).json({ results: normalized })
+  } catch (err) {
+    console.error('[PSN Store Search Error]', err)
+    return res.status(502).json({ error: err.message || 'Failed to search PlayStation Store' })
+  }
+}
+
 export async function handlePsnAction(req, res) {
   const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {}
   const action = body.action || 'sync'

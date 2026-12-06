@@ -27,6 +27,23 @@ function parseHours(val, sectionKey) {
   return Number.isFinite(num) && num >= 0 ? num : undefined
 }
 
+function toValidDate(val) {
+  if (!val) return null
+  const d = val instanceof Date ? val : new Date(val)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+function mergePlayDates(game, firstPlayedAt, lastPlayedAt) {
+  const first = toValidDate(firstPlayedAt)
+  const last = toValidDate(lastPlayedAt)
+  if (first && (!game.firstPlayedAt || first.getTime() < game.firstPlayedAt.getTime())) {
+    game.firstPlayedAt = first
+  }
+  if (last && (!game.lastPlayedAt || last.getTime() > game.lastPlayedAt.getTime())) {
+    game.lastPlayedAt = last
+  }
+}
+
 async function resolveCloudinaryCover(coverUrl, existingImageUrl = '', existingPublicId = '') {
   if (existingImageUrl) {
     return { imageUrl: existingImageUrl, imagePublicId: existingPublicId }
@@ -71,6 +88,8 @@ function formatVisibleGame(g) {
         }
       : null,
     addedAt: g.addedAt,
+    firstPlayedAt: g.firstPlayedAt ? new Date(g.firstPlayedAt).toISOString() : null,
+    lastPlayedAt: g.lastPlayedAt ? new Date(g.lastPlayedAt).toISOString() : null,
     order: g.order,
   }
 }
@@ -180,7 +199,7 @@ export async function getLibrary(req, res) {
 
 export async function createGame(req, res) {
   try {
-    const { name, section = 'played', hoursPlayed, ignoreFromPsnSync, mappedTo } = req.body
+    const { name, section = 'played', hoursPlayed, ignoreFromPsnSync, mappedTo, coverUrl } = req.body
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Game name is required' })
     }
@@ -193,6 +212,10 @@ export async function createGame(req, res) {
       const uploadResult = await uploadImageToCloudinary(imageFile, 'games')
       imageUrl = uploadResult.secure_url
       imagePublicId = uploadResult.public_id
+    } else if (coverUrl && typeof coverUrl === 'string' && coverUrl.startsWith('https://')) {
+      const uploadedCover = await resolveCloudinaryCover(coverUrl)
+      imageUrl = uploadedCover?.imageUrl || coverUrl
+      imagePublicId = uploadedCover?.imagePublicId || ''
     }
 
     const lastInSection = await Game.findOne({ section, hiddenFromLibrary: false })
@@ -238,7 +261,7 @@ export async function updateGame(req, res) {
       return res.status(404).json({ error: 'Game not found' })
     }
 
-    const { name, section, hoursPlayed, ignoreFromPsnSync, mappedTo, removeImage } = req.body
+    const { name, section, hoursPlayed, ignoreFromPsnSync, mappedTo, removeImage, coverUrl } = req.body
 
     if (name !== undefined && name.trim()) {
       game.name = name.trim()
@@ -284,6 +307,18 @@ export async function updateGame(req, res) {
       }
       game.imageUrl = ''
       game.imagePublicId = ''
+    } else if (
+      coverUrl &&
+      typeof coverUrl === 'string' &&
+      coverUrl.startsWith('https://') &&
+      coverUrl !== game.imageUrl
+    ) {
+      const uploadedCover = await resolveCloudinaryCover(coverUrl)
+      if (game.imagePublicId) {
+        await deleteImageFromCloudinary(game.imagePublicId)
+      }
+      game.imageUrl = uploadedCover?.imageUrl || coverUrl
+      game.imagePublicId = uploadedCover?.imagePublicId || ''
     }
 
     await game.save()
@@ -747,6 +782,8 @@ export async function applyPsnChanges(req, res) {
           game.imagePublicId = uploadedCover.imagePublicId
         }
 
+        mergePlayDates(game, change.firstPlayedAt, change.lastPlayedAt)
+
         await game.save()
       } else if (change.type === 'ADD_GAME') {
         const targetSecKey = change.targetSection || 'played'
@@ -763,6 +800,8 @@ export async function applyPsnChanges(req, res) {
           imageUrl: uploadedCover?.imageUrl || '',
           imagePublicId: uploadedCover?.imagePublicId || '',
           hoursPlayed: allowsHours(targetSecKey) && change.hoursPlayed > 0 ? Number(change.hoursPlayed) : undefined,
+          firstPlayedAt: toValidDate(change.firstPlayedAt),
+          lastPlayedAt: toValidDate(change.lastPlayedAt),
           order: nextOrder,
           addedAt: Date.now(),
         })
