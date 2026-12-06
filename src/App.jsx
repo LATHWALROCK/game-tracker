@@ -21,14 +21,25 @@ function buildGameFormData({
   coverUrl,
   removeImage,
   hoursPlayed,
+  omitHours = false,
+  firstPlayedAt,
+  lastPlayedAt,
 }) {
   const fd = new FormData()
   fd.append('section', section)
   fd.append('name', name)
-  if (allowsHours(section) && hoursPlayed !== undefined && hoursPlayed !== '') {
-    fd.append('hoursPlayed', String(hoursPlayed))
-  } else {
-    fd.append('hoursPlayed', '')
+  if (!omitHours) {
+    if (allowsHours(section) && hoursPlayed !== undefined && hoursPlayed !== '') {
+      fd.append('hoursPlayed', String(hoursPlayed))
+    } else {
+      fd.append('hoursPlayed', '')
+    }
+  }
+  if (firstPlayedAt) {
+    fd.append('firstPlayedAt', String(firstPlayedAt))
+  }
+  if (lastPlayedAt) {
+    fd.append('lastPlayedAt', String(lastPlayedAt))
   }
   if (imageFile) {
     fd.append('image', imageFile)
@@ -156,9 +167,9 @@ export default function App() {
     }
   }, [applyPsnSync, showToast])
 
-  const handleAddFromStore = useCallback(async ({ section, name, coverUrl }) => {
+  const handleAddFromStore = useCallback(async ({ section, name, coverUrl, hoursPlayed, firstPlayedAt, lastPlayedAt }) => {
     try {
-      const fd = buildGameFormData({ section, name, coverUrl })
+      const fd = buildGameFormData({ section, name, coverUrl, hoursPlayed, firstPlayedAt, lastPlayedAt })
       await createGame(fd)
       showToast(`Added "${name}" to library!`, 'success')
     } catch (e) {
@@ -166,6 +177,17 @@ export default function App() {
       throw e
     }
   }, [createGame, showToast])
+
+  const handleUpdateFromStore = useCallback(async (gameId, payload) => {
+    try {
+      const fd = buildGameFormData(payload)
+      await updateGame(gameId, fd)
+      showToast(`Updated "${payload.name}"!`, 'success')
+    } catch (e) {
+      showToast(e.message, 'error')
+      throw e
+    }
+  }, [updateGame, showToast])
 
   const handleSaveSplit = useCallback(async (payload) => {
     try {
@@ -326,6 +348,7 @@ export default function App() {
         fromSync={psnModalOpen}
         onClose={() => setStoreModalOpen(false)}
         onAddGame={handleAddFromStore}
+        onUpdateGame={handleUpdateFromStore}
       />
 
       <RecapModal

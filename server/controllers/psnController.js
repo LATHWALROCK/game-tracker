@@ -6,6 +6,18 @@ import {
   getUserTrophyProfileSummary,
 } from 'psn-api'
 import PsnSession from '../models/PsnSession.js'
+import { normalizeTitle } from '../utils/titleNorm.js'
+
+const PSN_CACHE_TTL_MS = 5 * 60 * 1000
+let psnTitlesCache = { games: null, fetchedAt: 0 }
+
+function setPsnCache(games) {
+  psnTitlesCache = { games: Array.isArray(games) ? games : null, fetchedAt: Date.now() }
+}
+
+function clearPsnCache() {
+  psnTitlesCache = { games: null, fetchedAt: 0 }
+}
 
 async function loadSession() {
   try {
@@ -172,6 +184,8 @@ export async function fetchAllPsnTitles({ npsso, limit = 1000 } = {}) {
     lastPlayedDateTime: t.lastPlayedDateTime,
   }))
 
+  setPsnCache(games)
+
   return { games, session }
 }
 
@@ -201,16 +215,69 @@ function pickStoreCover(item) {
 
 function cleanStoreTitle(rawName = '') {
   return String(rawName)
+    .replace(/[™®]/g, '')
+    .replace(/\s*\((?:PS4|PS5)(?:\s*(?:&|and|\/|,)\s*(?:PS4|PS5))*\)\s*$/i, '')
     .replace(/\s+(?:for\s+)?(?:PS4|PS5)(?:\s*(?:&|and|\/|,)\s*(?:PS4|PS5))*\s*$/i, '')
+    .replace(/\s{2,}/g, ' ')
     .trim()
 }
 
-function classificationRank(item) {
-  const cls = (item.classification || '').toLowerCase()
-  if (cls === 'full game' || item.type === 'Concept') return 0
-  if (cls === 'game bundle' || cls === 'premium edition') return 1
-  if (cls === 'map' || cls === 'expansion' || cls === 'add-on' || cls === 'episode') return 2
-  return 3
+function isFullGameResult(item) {
+  if (!item || !item.name) return false
+  const cls = String(item.storeDisplayClassification || '').toUpperCase()
+  if (cls) return cls === 'FULL_GAME'
+  const loc = String(item.localizedStoreDisplayClassification || '').toLowerCase()
+  return loc === 'full game'
+}
+
+async function getCachedPsnPlayed() {
+  if (psnTitlesCache.games && Date.now() - psnTitlesCache.fetchedAt < PSN_CACHE_TTL_MS) {
+    return psnTitlesCache.games
+  }
+  try {
+    const session = await loadSession()
+    if (!session?.refreshToken && !process.env.PSN_NPSSO) return []
+    const res = await fetchAllPsnTitles({ limit: 800 })
+    return res?.games || []
+  } catch (_) {
+    return []
+  }
+}
+
+function buildPsnLookup(psnGames) {
+  const byTitleId = new Map()
+  const byNorm = new Map()
+
+  const mergeEntry = (map, key, g) => {
+    if (!key) return
+    const hours = Number(g.hoursPlayed) || 0
+    const firstMs = g.firstPlayedDateTime ? Date.parse(g.firstPlayedDateTime) : NaN
+    const lastMs = g.lastPlayedDateTime ? Date.parse(g.lastPlayedDateTime) : NaN
+    const prev = map.get(key)
+    if (!prev) {
+      map.set(key, {
+        hoursPlayed: hours,
+        firstPlayedAt: Number.isNaN(firstMs) ? null : new Date(firstMs).toISOString(),
+        lastPlayedAt: Number.isNaN(lastMs) ? null : new Date(lastMs).toISOString(),
+      })
+      return
+    }
+    if (hours > prev.hoursPlayed) prev.hoursPlayed = hours
+    if (!Number.isNaN(firstMs) && (!prev.firstPlayedAt || firstMs < Date.parse(prev.firstPlayedAt))) {
+      prev.firstPlayedAt = new Date(firstMs).toISOString()
+    }
+    if (!Number.isNaN(lastMs) && (!prev.lastPlayedAt || lastMs > Date.parse(prev.lastPlayedAt))) {
+      prev.lastPlayedAt = new Date(lastMs).toISOString()
+    }
+  }
+
+  for (const g of psnGames || []) {
+    if (g.titleId) mergeEntry(byTitleId, g.titleId, g)
+    const norm = normalizeTitle(g.name)
+    if (norm) mergeEntry(byNorm, norm, g)
+  }
+
+  return { byTitleId, byNorm }
 }
 
 export async function searchPsnStore(req, res) {
@@ -219,7 +286,8 @@ export async function searchPsnStore(req, res) {
     return res.status(200).json({ results: [] })
   }
 
-  const pageSize = Math.min(Math.max(Number(req.query.limit) || 12, 1), 20)
+  const resultLimit = Math.min(Math.max(Number(req.query.limit) || 16, 1), 24)
+  const upstreamPageSize = 40
   const countryCode = String(req.query.country || 'US').toUpperCase()
   const languageCode = String(req.query.language || 'en').toLowerCase()
 
@@ -233,7 +301,7 @@ export async function searchPsnStore(req, res) {
         languageCode,
         nextCursor: '',
         pageOffset: 0,
-        pageSize,
+        pageSize: upstreamPageSize,
         searchTerm: query,
       })
     )
@@ -247,13 +315,16 @@ export async function searchPsnStore(req, res) {
       })
     )
 
-    const upstream = await fetch(url.toString(), {
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json',
-        'x-psn-store-locale-override': `${languageCode}-${countryCode}`,
-      },
-    })
+    const [upstream, psnPlayed] = await Promise.all([
+      fetch(url.toString(), {
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json',
+          'x-psn-store-locale-override': `${languageCode}-${countryCode}`,
+        },
+      }),
+      getCachedPsnPlayed(),
+    ])
 
     const payload = await upstream.json().catch(() => null)
     if (!upstream.ok || payload?.errors?.length) {
@@ -264,26 +335,48 @@ export async function searchPsnStore(req, res) {
       return res.status(502).json({ error: msg })
     }
 
+    const { byTitleId, byNorm } = buildPsnLookup(psnPlayed)
     const rawResults = payload?.data?.universalSearch?.results || []
-    const normalized = rawResults
-      .filter((item) => item && item.name)
-      .map((item) => ({
+    const deduped = new Map()
+
+    for (const item of rawResults) {
+      if (!isFullGameResult(item)) continue
+      const cleanName = cleanStoreTitle(item.name) || item.name
+      const dedupeKey = normalizeTitle(cleanName) || cleanName.toLowerCase()
+      const platforms = Array.isArray(item.platforms) ? item.platforms : []
+
+      if (deduped.has(dedupeKey)) {
+        const existing = deduped.get(dedupeKey)
+        existing.platforms = [...new Set([...existing.platforms, ...platforms])]
+        if (!existing.cover) existing.cover = pickStoreCover(item)
+        if (!existing.psnMatch && item.npTitleId) {
+          existing.psnMatch = byTitleId.get(item.npTitleId) || null
+        }
+        continue
+      }
+
+      const psnMatch =
+        (item.npTitleId && byTitleId.get(item.npTitleId)) ||
+        byNorm.get(normalizeTitle(cleanName)) ||
+        byNorm.get(normalizeTitle(item.name)) ||
+        null
+
+      deduped.set(dedupeKey, {
         id: item.id,
         type: item.__typename || 'Product',
-        name: cleanStoreTitle(item.name) || item.name,
+        name: cleanName,
         rawName: item.name,
         cover: pickStoreCover(item),
-        platforms: Array.isArray(item.platforms) ? item.platforms : [],
-        classification:
-          item.localizedStoreDisplayClassification ||
-          item.storeDisplayClassification ||
-          (item.__typename === 'Concept' ? 'Game' : ''),
+        platforms,
+        classification: item.localizedStoreDisplayClassification || 'Full Game',
         npTitleId: item.npTitleId || null,
-      }))
+        psnMatch,
+      })
+    }
 
-    normalized.sort((a, b) => classificationRank(a) - classificationRank(b))
+    const finalResults = [...deduped.values()].slice(0, resultLimit)
 
-    return res.status(200).json({ results: normalized })
+    return res.status(200).json({ results: finalResults })
   } catch (err) {
     console.error('[PSN Store Search Error]', err)
     return res.status(502).json({ error: err.message || 'Failed to search PlayStation Store' })
@@ -295,6 +388,7 @@ export async function handlePsnAction(req, res) {
   const action = body.action || 'sync'
 
   if (action === 'logout') {
+    clearPsnCache()
     await clearSession()
     return res.status(200).json({ loggedIn: false, message: 'Logged out successfully' })
   }

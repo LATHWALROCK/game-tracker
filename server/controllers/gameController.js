@@ -199,7 +199,16 @@ export async function getLibrary(req, res) {
 
 export async function createGame(req, res) {
   try {
-    const { name, section = 'played', hoursPlayed, ignoreFromPsnSync, mappedTo, coverUrl } = req.body
+    const {
+      name,
+      section = 'played',
+      hoursPlayed,
+      ignoreFromPsnSync,
+      mappedTo,
+      coverUrl,
+      firstPlayedAt,
+      lastPlayedAt,
+    } = req.body
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Game name is required' })
     }
@@ -235,6 +244,8 @@ export async function createGame(req, res) {
       imageUrl,
       imagePublicId,
       hoursPlayed: parseHours(hoursPlayed, section),
+      firstPlayedAt: toValidDate(firstPlayedAt),
+      lastPlayedAt: toValidDate(lastPlayedAt),
       order: nextOrder,
       addedAt: Date.now(),
       ignoreFromPsnSync: parseBool(ignoreFromPsnSync),
@@ -261,7 +272,17 @@ export async function updateGame(req, res) {
       return res.status(404).json({ error: 'Game not found' })
     }
 
-    const { name, section, hoursPlayed, ignoreFromPsnSync, mappedTo, removeImage, coverUrl } = req.body
+    const {
+      name,
+      section,
+      hoursPlayed,
+      ignoreFromPsnSync,
+      mappedTo,
+      removeImage,
+      coverUrl,
+      firstPlayedAt,
+      lastPlayedAt,
+    } = req.body
 
     if (name !== undefined && name.trim()) {
       game.name = name.trim()
@@ -320,6 +341,8 @@ export async function updateGame(req, res) {
       game.imageUrl = uploadedCover?.imageUrl || coverUrl
       game.imagePublicId = uploadedCover?.imagePublicId || ''
     }
+
+    mergePlayDates(game, firstPlayedAt, lastPlayedAt)
 
     await game.save()
     const library = await buildLibraryPayload()
