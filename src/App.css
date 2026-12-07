@@ -2558,6 +2558,16 @@ html, body, #root {
   border-color: rgba(255, 255, 255, 0.2);
   color: #ffffff;
 }
+.psn-diff-action-btn--update {
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.25);
+  background: rgba(59, 130, 246, 0.08);
+}
+.psn-diff-action-btn--update:hover {
+  color: #ffffff;
+  border-color: rgba(96, 165, 250, 0.5);
+  background: rgba(59, 130, 246, 0.2);
+}
 .psn-diff-action-btn--mute {
   color: var(--text-muted);
 }
@@ -3007,6 +3017,55 @@ html, body, #root {
   margin-bottom: 0;
 }
 
+.psn-update-preview {
+  background: #1b1c28;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 13px;
+  padding: 0.85rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.psn-update-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.psn-update-preview-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.psn-update-preview-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.psn-update-overwrite {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.psn-update-overwrite input {
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+
 /* Split Collection Hero + Hours Meter */
 .psn-split-hero {
   background: #1b1c28;
@@ -3320,6 +3379,9 @@ html, body, #root {
     gap: 0.4rem;
     padding-top: 0.55rem;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .psn-diff-actions--four {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .psn-diff-action-btn {

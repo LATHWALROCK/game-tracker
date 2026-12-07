@@ -3,9 +3,9 @@ import { allowsHours } from '../constants'
 import Cover from './Cover'
 import PlayStationLogo from './PlayStationLogo'
 import { SplitGameWorkspace } from './SplitGameModal'
-import { MapGameWorkspace } from './MapGameModal'
+import { MapGameWorkspace, UpdateExistingWorkspace } from './MapGameModal'
 import { RulesWorkspace } from './MappingsManagerModal'
-import { generatePsnDiff } from '../utils/psnDiff'
+import { findGameById, generatePsnDiff } from '../utils/psnDiff'
 import { formatShortDate } from '../utils/dateFormat'
 import { useOverlayClose } from '../hooks/useOverlayClose'
 import {
@@ -31,19 +31,21 @@ export default function PsnSyncModal({
   onClose,
   onOpenStoreSearch,
   onApplyPsn,
+  onUpdateGame,
   onSaveSplit,
   onSaveMap,
   onIgnoreGame,
   onRemoveRule,
 }) {
   const [step, setStep] = useState('input') // 'input' | 'loading' | 'review'
-  const [subView, setSubView] = useState(null) // null | { type: 'map', sourceGame } | { type: 'split', bundleGame } | { type: 'rules' }
+  const [subView, setSubView] = useState(null) // null | { type: 'map', sourceGame } | { type: 'updateExisting', sourceItem } | { type: 'split', bundleGame } | { type: 'rules' }
   const [session, setSession] = useState({ checking: true, loggedIn: false, onlineId: null })
   const [npsso, setNpsso] = useState('')
   const [showToken, setShowToken] = useState(false)
   const [error, setError] = useState(null)
   const [changes, setChanges] = useState([])
   const [rawPsnGames, setRawPsnGames] = useState([])
+  const [sessionUpdatedKeys, setSessionUpdatedKeys] = useState({})
   const [applying, setApplying] = useState(false)
 
   // Review Filters & Tabs
@@ -75,6 +77,7 @@ export default function PsnSyncModal({
       setError(null)
       setStep('input')
       setSubView(null)
+      setSessionUpdatedKeys({})
       setActiveTab('changes')
       setSearchQuery('')
       setOnlyHours(false)
@@ -125,6 +128,7 @@ export default function PsnSyncModal({
 
       const games = data.games || []
       setRawPsnGames(games)
+      setSessionUpdatedKeys({})
 
       const diff = generatePsnDiff(library, games)
       setChanges(diff.changes)
@@ -187,11 +191,63 @@ export default function PsnSyncModal({
     }
   }
 
-  const recomputeWithLibrary = (nextLib) => {
+  const applySessionOverrides = (diffChanges, overrides) => {
+    if (!overrides || Object.keys(overrides).length === 0) return diffChanges
+    return diffChanges.map((item) => {
+      if (item.type !== 'ADD_GAME') return item
+      const ov = overrides[item.id]
+      if (!ov) return item
+      return {
+        ...item,
+        type: 'UP_TO_DATE',
+        gameId: ov.targetGameId,
+        sectionKey: ov.sectionKey,
+        sectionLabel: ov.sectionLabel,
+        sectionIcon: ov.sectionIcon,
+        trackHours: allowsHours(ov.sectionKey),
+        gameName: ov.targetGameName,
+        cover: ov.cover || item.cover,
+        hoursPlayed: ov.hoursPlayed,
+        currentHours: ov.hoursPlayed,
+        newHours: ov.hoursPlayed,
+        firstPlayedAt: ov.firstPlayedAt,
+        lastPlayedAt: ov.lastPlayedAt,
+        updatedFrom: ov.updatedFrom,
+        selected: false,
+      }
+    })
+  }
+
+  const recomputeWithLibrary = (nextLib, overrides = sessionUpdatedKeys) => {
     if (nextLib && rawPsnGames.length > 0) {
       const diff = generatePsnDiff(nextLib, rawPsnGames)
-      setChanges(diff.changes)
+      setChanges(applySessionOverrides(diff.changes, overrides))
     }
+  }
+
+  const handleUpdateExisting = async (targetGame, updatePayload, sourceItem) => {
+    const res = await onUpdateGame(targetGame._id, updatePayload)
+    const nextLib = res?.library || library
+    const matchedTarget = findGameById(nextLib, targetGame._id)
+    const sectionKey = matchedTarget?.sectionKey || updatePayload.section || targetGame.sectionKey
+    const override = {
+      targetGameId: targetGame._id,
+      targetGameName: matchedTarget?.game?.name || updatePayload.name || targetGame.name,
+      sectionKey,
+      sectionLabel: nextLib?.[sectionKey]?.label || sectionKey,
+      sectionIcon: nextLib?.[sectionKey]?.icon || '🎮',
+      cover: matchedTarget?.game?.cover || targetGame.cover || sourceItem.cover || '',
+      hoursPlayed: allowsHours(sectionKey)
+        ? (matchedTarget?.game?.hoursPlayed ?? updatePayload.hoursPlayed ?? targetGame.hoursPlayed ?? 0)
+        : 0,
+      firstPlayedAt: matchedTarget?.game?.firstPlayedAt || updatePayload.firstPlayedAt || targetGame.firstPlayedAt || null,
+      lastPlayedAt: matchedTarget?.game?.lastPlayedAt || updatePayload.lastPlayedAt || targetGame.lastPlayedAt || null,
+      updatedFrom: sourceItem.name,
+    }
+    const nextOverrides = { ...sessionUpdatedKeys, [sourceItem.id]: override }
+    setSessionUpdatedKeys(nextOverrides)
+    recomputeWithLibrary(nextLib, nextOverrides)
+    closeSubView()
   }
 
   const closeSubView = () => {
@@ -318,6 +374,8 @@ export default function PsnSyncModal({
     try {
       await onApplyPsn(approved)
       onClose()
+    } catch (_) {
+      // Error toast is handled by the parent mutation handler
     } finally {
       setApplying(false)
     }
@@ -328,6 +386,13 @@ export default function PsnSyncModal({
   const isWideDrawer = !subView && step === 'review'
 
   const headerMeta = (() => {
+    if (subView?.type === 'updateExisting') {
+      return {
+        title: 'Update Library Game',
+        subtitle: 'Apply PSN stats once without saving a mapping rule',
+        icon: <RefreshIcon size={16} />,
+      }
+    }
     if (subView?.type === 'map') {
       return {
         title: 'Map Title to Library',
@@ -441,6 +506,17 @@ export default function PsnSyncModal({
         </header>
 
         {/* INLINE SUB-VIEWS */}
+        {subView?.type === 'updateExisting' && (
+          <div className="psn-drawer-body">
+            <UpdateExistingWorkspace
+              sourceItem={subView.sourceItem}
+              library={library}
+              onCancel={closeSubView}
+              onUpdateExisting={handleUpdateExisting}
+            />
+          </div>
+        )}
+
         {subView?.type === 'map' && (
           <div className="psn-drawer-body">
             <MapGameWorkspace
@@ -995,6 +1071,13 @@ export default function PsnSyncModal({
                                   <span>{item.mappedFrom}</span>
                                 </span>
                               )}
+
+                              {item.updatedFrom && (
+                                <span className="psn-prov-pill psn-prov-pill--map" title={`Updated from PSN title "${item.updatedFrom}"`}>
+                                  <RefreshIcon size={11} />
+                                  <span>{item.updatedFrom}</span>
+                                </span>
+                              )}
                             </div>
 
                             <div className="psn-diff-meta-row">
@@ -1131,7 +1214,22 @@ export default function PsnSyncModal({
                         </div>
 
                         {/* Action Rail */}
-                        <div className="psn-diff-actions" onClick={(e) => e.stopPropagation()}>
+                        <div
+                          className={`psn-diff-actions ${isNew ? 'psn-diff-actions--four' : ''}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {isNew && (
+                            <button
+                              type="button"
+                              className="psn-diff-action-btn psn-diff-action-btn--update"
+                              onClick={() => setSubView({ type: 'updateExisting', sourceItem: item })}
+                              title="Update an existing game in your library without saving a mapping"
+                            >
+                              <RefreshIcon size={13} />
+                              <span>Update</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             className="psn-diff-action-btn"

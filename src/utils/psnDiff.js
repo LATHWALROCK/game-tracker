@@ -1,7 +1,47 @@
 import { allowsHours } from '../constants.js'
 
+const IGNORED_EDITION_PATTERN =
+  "(?:definitive\\s+edition|director['’]?s?\\s+cut|remastered|remake|playstation\\s*[45]|ps[45])"
+
+const PAREN_IGNORED_GROUP_RE = new RegExp(
+  `(?:\\s*[:\\-–—]\\s*)?\\(\\s*(?:(?:playstation\\s*[45]|ps[45]|definitive\\s+edition|remastered|remake|director['’]?s?\\s+cut|version|edition)\\s*[,/&\\-–—]?\\s*)+\\)`,
+  'gi'
+)
+
+const BRACKET_IGNORED_GROUP_RE = new RegExp(
+  `(?:\\s*[:\\-–—]\\s*)?\\[\\s*(?:(?:playstation\\s*[45]|ps[45]|definitive\\s+edition|remastered|remake|director['’]?s?\\s+cut|version|edition)\\s*[,/&\\-–—]?\\s*)+\\]`,
+  'gi'
+)
+
+const LEADING_IGNORED_TOKEN_RE = new RegExp(
+  `^\\s*${IGNORED_EDITION_PATTERN}(?:\\s+(?:version|edition))?\\b\\s*[:\\-–—]?\\s*`,
+  'i'
+)
+
+const INLINE_IGNORED_TOKEN_RE = new RegExp(
+  `(?:\\s*[:\\-–—]\\s*|\\b)${IGNORED_EDITION_PATTERN}(?:\\s+(?:version|edition))?\\b(?:\\s*[:\\-–—]\\s*(?=$))?`,
+  'gi'
+)
+
 /**
- * Normalizes title string for fuzzy comparison across platforms.
+ * Strips trademark symbols (®, ™, ©) and ignored platform/edition markers
+ * (Definitive Edition, Remake, Remastered, Director's Cut, PlayStation 4/5, PS4/PS5)
+ * while keeping all remaining characters strictly case-sensitive and intact.
+ */
+export function exactMatchKey(title) {
+  if (!title) return ''
+  return title
+    .replace(/[™®©]/g, '')
+    .replace(PAREN_IGNORED_GROUP_RE, ' ')
+    .replace(BRACKET_IGNORED_GROUP_RE, ' ')
+    .replace(LEADING_IGNORED_TOKEN_RE, ' ')
+    .replace(INLINE_IGNORED_TOKEN_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Normalizes title string for rule keys (_psn_rules) and store lookups.
  * Strips accents, trademarks, platform suffixes, and converts roman numerals in parts.
  */
 export function normalizeTitle(title) {
@@ -68,50 +108,32 @@ export function findGameById(library, gameId) {
 }
 
 /**
- * Searches the user's library for an existing game matching the PSN title.
- * Pass 1: Exact normalized title match across the library.
- * Pass 2: Fuzzy substring match ONLY when sequel/version numbers align.
+ * Searches the user's library for an existing game matching the PSN title
+ * character-for-character (case-sensitive), ignoring only ™/®/© and edition/platform
+ * suffixes (Definitive Edition, Remake, Remastered, Director's Cut, PlayStation 4/5, PS4/PS5).
  */
 export function findMatchingGame(library, psnTitle) {
-  if (!library || typeof library !== 'object') return null
-  const normPSN = normalizeTitle(psnTitle)
-  if (!normPSN) return null
+  if (!library || typeof library !== 'object' || !psnTitle) return null
+  const rawPSN = psnTitle.trim()
+  const keyPSN = exactMatchKey(psnTitle)
+  if (!rawPSN && !keyPSN) return null
 
+  let fallbackMatch = null
   for (const [sectionKey, section] of Object.entries(library)) {
     if (sectionKey.startsWith('_') || !section?.games) continue
     const games = section.games || []
     for (let idx = 0; idx < games.length; idx++) {
       const game = games[idx]
-      if (normalizeTitle(game.name) === normPSN) {
+      const rawLib = (game?.name || '').trim()
+      if (rawLib === rawPSN) {
         return { sectionKey, idx, game }
+      }
+      if (!fallbackMatch && keyPSN && exactMatchKey(rawLib) === keyPSN) {
+        fallbackMatch = { sectionKey, idx, game }
       }
     }
   }
-
-  const psnNumberMatch = normPSN.match(/\d+$/)
-  const psnNumber = psnNumberMatch ? psnNumberMatch[0] : null
-
-  for (const [sectionKey, section] of Object.entries(library)) {
-    if (sectionKey.startsWith('_') || !section?.games) continue
-    const games = section.games || []
-    for (let idx = 0; idx < games.length; idx++) {
-      const game = games[idx]
-      const normLib = normalizeTitle(game.name)
-      if (!normLib) continue
-
-      const libNumberMatch = normLib.match(/\d+$/)
-      const libNumber = libNumberMatch ? libNumberMatch[0] : null
-      if (psnNumber !== libNumber) continue
-
-      if (
-        (normPSN.length >= 6 && normLib.includes(normPSN)) ||
-        (normLib.length >= 6 && normPSN.includes(normLib))
-      ) {
-        return { sectionKey, idx, game }
-      }
-    }
-  }
-  return null
+  return fallbackMatch
 }
 
 /**
@@ -163,7 +185,7 @@ export function generatePsnDiff(library, psnGames) {
         }
 
         const targetHours = sub.hours != null ? Number(sub.hours) : 0
-        const key = subMatch ? `match:${subMatch.sectionKey}:${subMatch.idx}` : `split-new:${normalizeTitle(sub.name)}`
+        const key = subMatch ? `match:${subMatch.sectionKey}:${subMatch.idx}` : `split-new:${sub.name.trim()}`
 
         if (!grouped.has(key)) {
           grouped.set(key, {
@@ -215,7 +237,7 @@ export function generatePsnDiff(library, psnGames) {
 
     const key = match
       ? `match:${match.sectionKey}:${match.idx}`
-      : `new:${normPSN || psnGame.name.toLowerCase()}`
+      : `new:${exactMatchKey(psnGame.name) || psnGame.name.trim()}`
 
     const hours = psnGame.hoursPlayed || 0
 
@@ -348,7 +370,9 @@ export function generatePsnDiff(library, psnGames) {
       }
     } else {
       changes.push({
-        id: `add-${item.originalPsnGame?.titleId || normalizeTitle(item.name)}`,
+        id: item.isSplit
+          ? `add-split-${item.name.trim()}`
+          : `add-${item.originalPsnGame?.titleId || ''}-${item.name.trim()}`,
         type: 'ADD_GAME',
         name: item.name,
         cover: item.cover || '',

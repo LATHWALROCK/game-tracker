@@ -157,13 +157,15 @@ export default function App() {
 
   // APPLY MANUALLY APPROVED PSN CHANGES
   const handlePsnApply = useCallback(async (approvedChanges) => {
-    if (!approvedChanges || approvedChanges.length === 0) return
+    if (!approvedChanges || approvedChanges.length === 0) return null
     try {
-      await applyPsnSync(approvedChanges)
+      const res = await applyPsnSync(approvedChanges)
       const count = approvedChanges.length
       showToast(`PlayStation sync applied! (${count} ${count === 1 ? 'change' : 'changes'})`, 'success')
+      return res
     } catch (e) {
       showToast(e.message, 'error')
+      throw e
     }
   }, [applyPsnSync, showToast])
 
@@ -181,8 +183,9 @@ export default function App() {
   const handleUpdateFromStore = useCallback(async (gameId, payload) => {
     try {
       const fd = buildGameFormData(payload)
-      await updateGame(gameId, fd)
+      const res = await updateGame(gameId, fd)
       showToast(`Updated "${payload.name}"!`, 'success')
+      return res
     } catch (e) {
       showToast(e.message, 'error')
       throw e
@@ -336,6 +339,7 @@ export default function App() {
         }}
         onOpenStoreSearch={() => setStoreModalOpen(true)}
         onApplyPsn={handlePsnApply}
+        onUpdateGame={handleUpdateFromStore}
         onSaveSplit={handleSaveSplit}
         onSaveMap={handleSaveMap}
         onIgnoreGame={handleIgnoreGame}
