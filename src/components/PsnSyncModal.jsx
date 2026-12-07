@@ -464,41 +464,33 @@ export default function PsnSyncModal({
         )}
 
         {subView?.type === 'rules' && (
-          <>
-            <div className="psn-drawer-body">
-              <RulesWorkspace
-                library={library}
-                rules={rules}
-                onRemoveRule={handleRemoveRule}
-                onEditMap={(item) => setSubView({
-                  type: 'map',
-                  returnTo: 'rules',
-                  sourceGame: {
-                    name: item.sourceName,
-                    cover: item.sourceCover || '',
-                    hoursPlayed: item.sourceHours,
-                    targetGameId: item.targetGameId,
-                    sourceGameId: item.hiddenFromLibrary ? undefined : item._id,
-                  },
-                })}
-                onEditSplit={(item) => setSubView({
-                  type: 'split',
-                  returnTo: 'rules',
-                  bundleGame: {
-                    name: item.originalTitle,
-                    cover: item.cover || '',
-                    hoursPlayed: item.totalHours || 0,
-                  },
-                })}
-              />
-            </div>
-            <footer className="psn-drawer-footer psn-drawer-footer--end">
-              <button type="button" className="btn btn-primary" onClick={() => setSubView(null)}>
-                <ArrowLeftIcon size={14} />
-                <span>Back to Sync</span>
-              </button>
-            </footer>
-          </>
+          <div className="psn-drawer-body">
+            <RulesWorkspace
+              library={library}
+              rules={rules}
+              onRemoveRule={handleRemoveRule}
+              onEditMap={(item) => setSubView({
+                type: 'map',
+                returnTo: 'rules',
+                sourceGame: {
+                  name: item.sourceName,
+                  cover: item.sourceCover || '',
+                  hoursPlayed: item.sourceHours,
+                  targetGameId: item.targetGameId,
+                  sourceGameId: item.hiddenFromLibrary ? undefined : item._id,
+                },
+              })}
+              onEditSplit={(item) => setSubView({
+                type: 'split',
+                returnTo: 'rules',
+                bundleGame: {
+                  name: item.originalTitle,
+                  cover: item.cover || '',
+                  hoursPlayed: item.totalHours || 0,
+                },
+              })}
+            />
+          </div>
         )}
 
         {/* MAIN STEP 1: ACCOUNT / CONNECT */}

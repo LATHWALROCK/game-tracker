@@ -1667,9 +1667,6 @@ html, body, #root {
   backdrop-filter: blur(10px);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
-.psn-drawer-footer--end {
-  justify-content: flex-end;
-}
 
 /* ── ACCOUNT & CONNECT FLOW ──────────────────────────── */
 .psn-hub-account-scroll {

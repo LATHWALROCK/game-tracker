@@ -532,14 +532,6 @@ export default function MappingsManagerModal({
             />
           )}
         </div>
-
-        {!editingRule && (
-          <footer className="psn-drawer-footer psn-drawer-footer--end">
-            <button type="button" className="btn btn-primary" onClick={onClose}>
-              Done
-            </button>
-          </footer>
-        )}
       </aside>
     </div>
   )

@@ -515,19 +515,6 @@ export default function PsnStoreModal({
             </div>
           )}
         </div>
-
-        <footer className="psn-drawer-footer psn-drawer-footer--end">
-          <button type="button" className="btn btn-primary" onClick={onClose}>
-            {fromSync ? (
-              <>
-                <ArrowLeftIcon size={14} />
-                <span>Back to Sync</span>
-              </>
-            ) : (
-              <span>Done</span>
-            )}
-          </button>
-        </footer>
       </aside>
     </div>
   )
