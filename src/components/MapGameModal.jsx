@@ -186,30 +186,44 @@ export function UpdateExistingWorkspace({ sourceItem, library, onCancel, onUpdat
   }, [library])
 
   useEffect(() => {
-    setTargetGame(null)
-    setTargetSection('')
+    const preselect = sourceItem?.preselectedGameId
+      ? existingLibraryGames.find((g) => g._id === sourceItem.preselectedGameId) || null
+      : null
+    setTargetGame(preselect)
+    if (preselect) {
+      const autoMoveToPlayed =
+        (preselect.sectionKey === 'wishlist' || preselect.sectionKey === 'bought') &&
+        (sourceItem?.hoursPlayed || 0) > 0 &&
+        sectionsList.some((s) => s.key === 'played')
+      setTargetSection(autoMoveToPlayed ? 'played' : preselect.sectionKey)
+    } else {
+      setTargetSection('')
+    }
     setUseCombinedHours(false)
     setOverwriteHigherHours(false)
     setError('')
     setSaving(false)
-  }, [sourceItem?.id, sourceItem?.name])
+  }, [sourceItem?.id, sourceItem?.name, sourceItem?.preselectedGameId])
 
   if (!sourceItem) return null
 
+  const hasPsnHours = sourceItem.hasPsnHours !== false
   const effectiveSection = targetSection || targetGame?.sectionKey || 'played'
   const trackHours = allowsHours(effectiveSection)
   const currentHours = targetGame && allowsHours(targetGame.sectionKey)
     ? (targetGame.hoursPlayed || 0)
     : 0
   const canCombine = Boolean(
-    trackHours && sourceItem.hasMultipleVersions && sourceItem.sumHours > (sourceItem.hoursPlayed || 0)
+    hasPsnHours && trackHours && sourceItem.hasMultipleVersions && sourceItem.sumHours > (sourceItem.hoursPlayed || 0)
   )
-  const psnHours = trackHours
-    ? (useCombinedHours && canCombine ? sourceItem.sumHours : (sourceItem.hoursPlayed || 0))
-    : null
-  const libraryHasMoreHours = Boolean(trackHours && targetGame && currentHours > (psnHours || 0) + 0.05)
+  const psnHours = !hasPsnHours || !trackHours
+    ? null
+    : (useCombinedHours && canCombine ? sourceItem.sumHours : (sourceItem.hoursPlayed || 0))
+  const libraryHasMoreHours = Boolean(hasPsnHours && trackHours && targetGame && currentHours > (psnHours || 0) + 0.05)
   const newHours = !trackHours
     ? null
+    : !hasPsnHours
+    ? currentHours
     : (libraryHasMoreHours && !overwriteHigherHours ? currentHours : psnHours)
   const diffHours = trackHours ? Math.round(((newHours || 0) - currentHours) * 10) / 10 : 0
   const nextTitle = (sourceItem.name || '').trim() || targetGame?.name || ''
@@ -253,7 +267,7 @@ export function UpdateExistingWorkspace({ sourceItem, library, onCancel, onUpdat
     setSaving(true)
     setError('')
     try {
-      const omitHours = trackHours && libraryHasMoreHours && !overwriteHigherHours
+      const omitHours = trackHours && (!hasPsnHours || (libraryHasMoreHours && !overwriteHigherHours))
       await onUpdateExisting(
         targetGame,
         {
@@ -381,7 +395,11 @@ export function UpdateExistingWorkspace({ sourceItem, library, onCancel, onUpdat
             <div className="psn-update-preview-row">
               <span className="psn-update-preview-label">Playtime</span>
               <div className="psn-update-preview-control">
-                {trackHours ? (
+                {!trackHours ? (
+                  <span className="psn-meta-hours">Not tracked on this shelf</span>
+                ) : !hasPsnHours ? (
+                  <span className="psn-meta-hours">{currentHours}h (kept)</span>
+                ) : (
                   <>
                     <div className="psn-hours-delta-group">
                       <span className="psn-hours-old">{currentHours}h</span>
@@ -403,8 +421,6 @@ export function UpdateExistingWorkspace({ sourceItem, library, onCancel, onUpdat
                       </button>
                     )}
                   </>
-                ) : (
-                  <span className="psn-meta-hours">Not tracked on this shelf</span>
                 )}
               </div>
             </div>

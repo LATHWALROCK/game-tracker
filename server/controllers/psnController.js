@@ -222,12 +222,12 @@ function cleanStoreTitle(rawName = '') {
     .trim()
 }
 
-function isFullGameResult(item) {
-  if (!item || !item.name) return false
-  const cls = String(item.storeDisplayClassification || '').toUpperCase()
-  if (cls) return cls === 'FULL_GAME'
-  const loc = String(item.localizedStoreDisplayClassification || '').toLowerCase()
-  return loc === 'full game'
+function classificationRank(item) {
+  const cls = (item.classification || '').toLowerCase()
+  if (cls === 'full game' || item.type === 'Concept') return 0
+  if (cls === 'game bundle' || cls === 'premium edition') return 1
+  if (cls === 'map' || cls === 'expansion' || cls === 'add-on' || cls === 'episode') return 2
+  return 3
 }
 
 async function getCachedPsnPlayed() {
@@ -280,14 +280,37 @@ function buildPsnLookup(psnGames) {
   return { byTitleId, byNorm }
 }
 
+const MAX_STORE_RESULTS = 50
+
 export async function searchPsnStore(req, res) {
   const query = String(req.query.q || '').trim()
+  const hasExplicitPaging = req.query.page != null || req.query.offset != null
+  const requestedLimit = Number(req.query.limit) || (hasExplicitPaging ? 10 : MAX_STORE_RESULTS)
+  const pageSize = Math.min(Math.max(requestedLimit, 1), MAX_STORE_RESULTS)
+  const page = Math.max(Number(req.query.page) || 1, 1)
+  const offset =
+    req.query.offset != null
+      ? Math.max(Number(req.query.offset) || 0, 0)
+      : hasExplicitPaging
+      ? (page - 1) * pageSize
+      : 0
+  const nextCursor = String(req.query.cursor || '')
+
   if (!query) {
-    return res.status(200).json({ results: [] })
+    return res.status(200).json({
+      results: [],
+      pagination: {
+        page: 1,
+        limit: pageSize,
+        offset: 0,
+        totalCount: 0,
+        totalPages: 0,
+        hasPrev: false,
+        hasNext: false,
+      },
+    })
   }
 
-  const resultLimit = Math.min(Math.max(Number(req.query.limit) || 16, 1), 24)
-  const upstreamPageSize = 40
   const countryCode = String(req.query.country || 'US').toUpperCase()
   const languageCode = String(req.query.language || 'en').toLowerCase()
 
@@ -299,9 +322,9 @@ export async function searchPsnStore(req, res) {
       JSON.stringify({
         countryCode,
         languageCode,
-        nextCursor: '',
+        nextCursor,
         pageOffset: 0,
-        pageSize: upstreamPageSize,
+        pageSize: MAX_STORE_RESULTS,
         searchTerm: query,
       })
     )
@@ -336,47 +359,57 @@ export async function searchPsnStore(req, res) {
     }
 
     const { byTitleId, byNorm } = buildPsnLookup(psnPlayed)
-    const rawResults = payload?.data?.universalSearch?.results || []
-    const deduped = new Map()
+    const universalSearch = payload?.data?.universalSearch || {}
+    const rawResults = universalSearch.results || []
 
-    for (const item of rawResults) {
-      if (!isFullGameResult(item)) continue
-      const cleanName = cleanStoreTitle(item.name) || item.name
-      const dedupeKey = normalizeTitle(cleanName) || cleanName.toLowerCase()
-      const platforms = Array.isArray(item.platforms) ? item.platforms : []
+    const normalized = rawResults
+      .filter((item) => item && item.name)
+      .map((item) => {
+        const cleanName = cleanStoreTitle(item.name) || item.name
+        const psnMatch =
+          (item.npTitleId && byTitleId.get(item.npTitleId)) ||
+          byNorm.get(normalizeTitle(cleanName)) ||
+          byNorm.get(normalizeTitle(item.name)) ||
+          null
 
-      if (deduped.has(dedupeKey)) {
-        const existing = deduped.get(dedupeKey)
-        existing.platforms = [...new Set([...existing.platforms, ...platforms])]
-        if (!existing.cover) existing.cover = pickStoreCover(item)
-        if (!existing.psnMatch && item.npTitleId) {
-          existing.psnMatch = byTitleId.get(item.npTitleId) || null
+        return {
+          id: item.id,
+          type: item.__typename || 'Product',
+          name: cleanName,
+          rawName: item.name,
+          cover: pickStoreCover(item),
+          platforms: Array.isArray(item.platforms) ? item.platforms : [],
+          classification:
+            item.localizedStoreDisplayClassification ||
+            item.storeDisplayClassification ||
+            (item.__typename === 'Concept' ? 'Game' : ''),
+          npTitleId: item.npTitleId || null,
+          psnMatch,
         }
-        continue
-      }
-
-      const psnMatch =
-        (item.npTitleId && byTitleId.get(item.npTitleId)) ||
-        byNorm.get(normalizeTitle(cleanName)) ||
-        byNorm.get(normalizeTitle(item.name)) ||
-        null
-
-      deduped.set(dedupeKey, {
-        id: item.id,
-        type: item.__typename || 'Product',
-        name: cleanName,
-        rawName: item.name,
-        cover: pickStoreCover(item),
-        platforms,
-        classification: item.localizedStoreDisplayClassification || 'Full Game',
-        npTitleId: item.npTitleId || null,
-        psnMatch,
       })
-    }
 
-    const finalResults = [...deduped.values()].slice(0, resultLimit)
+    normalized.sort((a, b) => classificationRank(a) - classificationRank(b))
 
-    return res.status(200).json({ results: finalResults })
+    const topResults = normalized.slice(0, MAX_STORE_RESULTS)
+    const totalCount = topResults.length
+    const pagedResults = hasExplicitPaging
+      ? topResults.slice(offset, offset + pageSize)
+      : topResults
+    const totalPages = totalCount > 0 ? Math.ceil(totalCount / pageSize) : 0
+    const currentPage = Math.floor(offset / pageSize) + 1
+
+    return res.status(200).json({
+      results: pagedResults,
+      pagination: {
+        page: currentPage,
+        limit: pageSize,
+        offset,
+        totalCount,
+        totalPages,
+        hasPrev: offset > 0,
+        hasNext: offset + pagedResults.length < totalCount,
+      },
+    })
   } catch (err) {
     console.error('[PSN Store Search Error]', err)
     return res.status(502).json({ error: err.message || 'Failed to search PlayStation Store' })

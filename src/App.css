@@ -3328,11 +3328,65 @@ html, body, #root {
   align-items: center;
   gap: 0.42rem;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .psn-store-add-btn {
   min-height: 30px;
   padding: 0.32rem 0.68rem;
+}
+
+.psn-store-pagination {
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.psn-page-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 32px;
+  padding: 0.3rem 0.65rem;
+}
+
+.psn-page-numbers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  flex-wrap: wrap;
+}
+
+.psn-page-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 0.45rem;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.psn-page-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.psn-page-btn.is-active {
+  color: #ffffff;
+  background: rgba(0, 112, 209, 0.32);
+  border-color: rgba(96, 165, 250, 0.6);
+}
+
+.psn-page-ellipsis {
+  padding: 0 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  user-select: none;
 }
 
 /* ── PSN HUB MOBILE RESPONSIVE ───────────────────────── */
